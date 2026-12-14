@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>महाराष्ट्र राज्य भारत स्काऊटस् आणि गाईडस् - Unit Registration Cloud System</title>
+  <link rel="icon" href="assets/bharat_scouts_guides.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- TOP BANNER -->
+  <header class="main-header">
+    <img src="assets/bharat_scouts_guides.png" alt="Bharat Scouts and Guides" class="header-logo" onerror="this.style.visibility='hidden'" />
+    <div class="header-titles">
+      <h1 id="officeTitle">महाराष्ट्र राज्य भारत स्काऊटस् आणि गाईडस्</h1>
+      <p id="officeSubtitle">युनिट नोंदणी व सांख्यिकीय व्यवस्थापन प्रणाली (Cloud Unit Registration System)</p>
+    </div>
+    <div class="header-right">
+      <div class="user-box hidden" id="headerUserBox">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <span class="user-badge" id="headerUserBadge"></span>
+          <span id="sessionTimerBadge" style="background:#102642;color:#a7f3d0;border:1px solid #4b7bb5;border-radius:5px;padding:2px 8px;font-size:12px;font-weight:bold;">⏱ सत्र वेळ: 60:00</span>
+        </div>
+        <div class="user-actions" style="flex-wrap:wrap;justify-content:flex-end;">
+          <select id="marathiTypingMode" onchange="setMarathiTypingMode(this.value)" title="मराठी टायपिंग मोड निवडा (ISM बंद ठेवून वापरा)" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:bold;cursor:pointer;">
+            <option value="off">⌨ Input: Normal / Windows IME</option>
+            <option value="remington">⌨ मराठी (Remington / Typewriter)</option>
+            <option value="phonetic">⌨ मराठी (Phonetic: Shri -> श्री)</option>
+          </select>
+          <button class="btn-header" onclick="openChangePassword()">🔑 पासवर्ड बदला</button>
+          <button class="btn-header logout" onclick="signOutUser(false)">लॉग आउट (Logout)</button>
+        </div>
+      </div>
+      <img src="assets/maharashtra_bsg.png" alt="Maharashtra State BSG" class="header-logo" onerror="this.style.visibility='hidden'" />
+    </div>
+  </header>
+
+  <!-- LOGIN PAGE -->
+  <section class="login-page" id="loginView">
+    <div class="login-center">
+      <div class="login-card">
+        <h2>🔐 प्रणाली लॉगिन (Cloud Login)</h2>
+        <div class="sub">जिल्हा कार्यालय किंवा राज्य मुख्यालय खात्याने लॉगिन करा</div>
+        <hr />
+        <div class="form-group">
+          <label for="usernameInput">युजरनेम (Username):</label>
+          <input type="text" id="usernameInput" placeholder="उदा. amravati किंवा state_admin" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="passwordInput">पासवर्ड (Password):</label>
+          <input type="password" id="passwordInput" placeholder="पासवर्ड प्रविष्ट करा" autocomplete="current-password" onkeydown="if(event.key==='Enter') signInUser()" />
+        </div>
+        <button class="btn-login" id="loginSubmitBtn" onclick="signInUser()">लॉगिन करा (Sign In)</button>
+        <div class="login-status" id="loginStatusMsg"></div>
+      </div>
+    </div>
+    <div class="login-footer">Maharashtra State Bharat Scouts &amp; Guides — Cloud Database Portal</div>
+  </section>
+
+  <!-- AUTHENTICATED WORKSPACE -->
+  <section class="hidden" id="workspaceView">
+    <nav class="tab-strip" id="mainTabBar"></nav>
+
+    <main class="workspace-body">
+      <!-- ==================== TAB: DASHBOARD ==================== -->
+      <div id="pane-dashboard" class="tab-pane">
+        <div class="panel-card no-print">
+          <div class="filter-row">
+            <div class="filter-cell" id="dashDistCell">
+              <label>जिल्हा</label>
+              <select id="dashDistrict" onchange="onDashDistrictChanged()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शैक्षणिक वर्ष</label>
+              <select id="dashYear" onchange="refreshDashboard()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>तालुका</label>
+              <select id="dashTaluka" onchange="refreshDashboard()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शाळा प्रकार</label>
+              <select id="dashType" onchange="refreshDashboard()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>माध्यम</label>
+              <select id="dashMedium" onchange="refreshDashboard()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शाळा स्तर</label>
+              <select id="dashLevel" onchange="refreshDashboard()"></select>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-blue" onclick="refreshDashboard()">⟳ Refresh</button>
+              <button class="btn btn-gray" onclick="clearDashFilters()">✖ Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dash-split">
+          <!-- LEFT PANEL -->
+          <div class="panel-card">
+            <h3 class="panel-title">📊 शाळा, पथक आणि सभासद आढावा (Schools, Units &amp; Members)</h3>
+            <div class="kpi-grid">
+              <div class="hero-kpi" style="border-left-color:#2563eb;background:#eff6ff;">
+                <div class="val" style="color:#1e3a8a;" id="kpiTotalSchools">0</div>
+                <div class="cap">१. एकूण शाळा (Total Schools)</div>
+              </div>
+              <div class="hero-kpi" style="border-left-color:#16a34a;background:#f0fdf4;">
+                <div class="val" style="color:#14532d;" id="kpiRegSchools">0</div>
+                <div class="cap">२. नोंदणीकृत शाळा (Registered Schools)</div>
+              </div>
+              <div class="hero-kpi" style="border-left-color:#17365d;">
+                <div class="val" style="color:#17365d;" id="kpiUnits">0</div>
+                <div class="cap">एकूण नोंदणी झालेले पथक</div>
+              </div>
+              <div class="hero-kpi" style="border-left-color:#0f766e;">
+                <div class="val" style="color:#0f766e;" id="kpiMembers">0</div>
+                <div class="cap">एकूण सभासद संख्या</div>
+              </div>
+              <div class="hero-kpi" style="border-left-color:#d97706;">
+                <div class="val" style="color:#b45309;" id="kpiLeaders">0</div>
+                <div class="cap">एकूण युनिट लीडर्स</div>
+              </div>
+              <div class="hero-kpi dark">
+                <div class="val" id="kpiGrand">0</div>
+                <div class="cap">युनिट लीडरसह सभासद संख्या</div>
+              </div>
+            </div>
+
+            <h4 style="margin:6px 0 8px;color:#17365d;font-size:14px;">विभागनिहाय पथक व सभासद संख्या (Boys &amp; Girls Wing)</h4>
+            <div class="table-wrap">
+              <table class="bsg-table">
+                <thead>
+                  <tr>
+                    <th>मुले विभाग</th><th>पथक संख्या</th><th>सभासद संख्या</th>
+                    <th>मुली विभाग</th><th>पथक संख्या</th><th>सभासद संख्या</th>
+                  </tr>
+                </thead>
+                <tbody id="dashWingBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- RIGHT PANEL -->
+          <div class="panel-card">
+            <h3 class="panel-title" id="dashRightTitle">
+              🏆 तालुकानिहाय सर्वाधिक सभासद नोंदणी झालेल्या शाळेचे नाव व पथक व सभासद संख्या
+            </h3>
+            <div class="table-wrap" style="max-height:540px;overflow-y:auto;">
+              <table class="bsg-table">
+                <thead>
+                  <tr>
+                    <th id="dashRightCol0" style="width:130px;">तालुका</th>
+                    <th>शाळेचे नाव व पत्ता</th>
+                    <th style="width:85px;">पथक संख्या</th>
+                    <th style="width:120px;">एकूण सभासद संख्या</th>
+                  </tr>
+                </thead>
+                <tbody id="dashTopSchoolsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: SCHOOL MASTER ==================== -->
+      <div id="pane-school_master" class="tab-pane hidden">
+        <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;">
+          <div>
+            <strong style="font-size:18px;color:#17365d;">🏫 School Master</strong>
+            <span id="smRoleSubtitle" style="color:#64748b;font-size:13px;margin-left:8px;"></span>
+          </div>
+          <div class="no-print" style="display:flex;align-items:center;gap:8px;">
+            <span class="count-pill" id="smCountPill">एकूण शाळा: 0</span>
+            <button class="btn btn-gray" id="smPrevBtn" onclick="loadSchoolMaster(smPage - 1)">◀ मागील</button>
+            <strong id="smPageLbl" style="font-size:13px;">पान 1 / 1</strong>
+            <button class="btn btn-gray" id="smNextBtn" onclick="loadSchoolMaster(smPage + 1)">पुढील ▶</button>
+          </div>
+        </div>
+
+        <div class="panel-card no-print">
+          <div class="h-row">
+            <div class="inline-field f1" id="smDistCell">
+              <label>जिल्हा:</label>
+              <select id="smDistrict" onchange="onSmDistrictChanged()"></select>
+            </div>
+            <div class="inline-field f1">
+              <label>तालुका:</label>
+              <select id="smTaluka" onchange="loadSchoolMaster(1)"></select>
+            </div>
+            <div class="inline-field f3">
+              <label>शोधा:</label>
+              <input type="text" id="smSearch" placeholder="शाळेचे नाव / UDISE / BSG ID..." onkeydown="if(event.key==='Enter') loadSchoolMaster(1)" />
+            </div>
+            <button class="btn btn-blue" onclick="loadSchoolMaster(1)">🔍 Search</button>
+            <button class="btn btn-gray" onclick="clearSmFilters()">Clear Filters</button>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label>माध्यम:</label>
+              <select id="smMedium" onchange="loadSchoolMaster(1)"></select>
+            </div>
+            <div class="inline-field f1">
+              <label>शाळा प्रकार:</label>
+              <select id="smType" onchange="loadSchoolMaster(1)"></select>
+            </div>
+            <div class="inline-field f1">
+              <label>शाळा स्तर:</label>
+              <select id="smLevel" onchange="loadSchoolMaster(1)"></select>
+            </div>
+            <button class="btn btn-green hidden" id="smAddBtn" onclick="openSchoolModal(null, false)">＋ Add School</button>
+            <button class="btn btn-amber hidden" id="smEditBtn" onclick="editSelectedSchool()">✏️ Edit</button>
+            <button class="btn btn-red hidden" id="smDelBtn" onclick="deleteSelectedSchool()">🗑 Delete</button>
+            <button class="btn btn-purple" onclick="window.print()">🖨 Print School List</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="table-wrap" style="max-height:560px;overflow-y:auto;">
+            <table class="bsg-table">
+              <thead>
+                <tr>
+                  <th style="width:65px;">ID</th>
+                  <th id="smDistColHdr" style="width:110px;">जिल्हा</th>
+                  <th style="width:125px;">UDISE Code</th>
+                  <th style="width:115px;">BSG ID</th>
+                  <th>शाळेचे नाव व पत्ता</th>
+                  <th style="width:125px;">तालुका</th>
+                  <th style="width:95px;">माध्यम</th>
+                  <th style="width:155px;">शाळा प्रकार</th>
+                  <th style="width:165px;">शाळा स्तर</th>
+                </tr>
+              </thead>
+              <tbody id="smTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: REGISTRATION ==================== -->
+      <div id="pane-registration" class="tab-pane hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;color:#17365d;font-size:23px;">Unit Registration - युनिट नोंदणी प्रणाली</h2>
+          <button class="btn btn-green" onclick="newRegistrationForm()">＋ नवीन नोंदणी</button>
+        </div>
+
+        <div class="edit-banner hidden" id="regEditBanner">
+          <span id="regEditBannerText">⚠️ नोंदणी संपादन मोड (Edit Mode)</span>
+          <button class="btn btn-red" onclick="newRegistrationForm()">✕ संपादन रद्द करा</button>
+        </div>
+
+        <fieldset class="desktop-group">
+          <legend>नोंदणी माहिती</legend>
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label class="lbl-w105">अर्ज क्रमांक :</label>
+              <input type="text" id="regAppNo" readonly style="text-align:center;font-weight:bold;" />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w80">आर्थिक वर्ष :</label>
+              <input type="text" id="regFinYear" readonly style="text-align:center;font-weight:bold;" />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w65">लॉट * :</label>
+              <select id="regLot">
+                <option value="">लॉट निवडा</option>
+                <option value="लॉट 1">लॉट 1</option>
+                <option value="लॉट 2">लॉट 2</option>
+                <option value="लॉट 3">लॉट 3</option>
+                <option value="जिल्हा परिषद">जिल्हा परिषद</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="desktop-group">
+          <legend>शाळेची माहिती</legend>
+          <div class="h-row">
+            <div class="inline-field f3">
+              <label class="lbl-w105">शाळा शोधा :</label>
+              <input type="text" id="regSchoolSearchInput" placeholder="शाळेचे नाव / UDISE / BSG ID / गाव टाका किंवा बटण दाबा..." onkeydown="if(event.key==='Enter') openRegSchoolFinder()" />
+            </div>
+            <button class="btn btn-blue" onclick="openRegSchoolFinder()">🔍 शाळा शोधा / निवडा</button>
+            <button class="btn btn-purple" onclick="openSchoolModal(null, true)">＋ शाळा मास्टरमध्ये नवीन शाळा नोंदवा</button>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f4">
+              <label class="lbl-w105">शाळेचे नाव :</label>
+              <input type="text" id="regSchName" readonly />
+            </div>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f3">
+              <label class="lbl-w105">पत्ता :</label>
+              <input type="text" id="regSchAddr" readonly />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w65">तालुका :</label>
+              <input type="text" id="regSchTaluka" readonly />
+            </div>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label class="lbl-w105">माध्यम :</label>
+              <input type="text" id="regSchMedium" readonly />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w80">शाळा प्रकार :</label>
+              <input type="text" id="regSchType" readonly />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w95">UDISE Code :</label>
+              <input type="text" id="regSchUdise" readonly />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w65">BSG ID :</label>
+              <input type="text" id="regSchBsg" readonly />
+            </div>
+          </div>
+
+          <div class="info-banner hidden" id="regExistingUnitsInfo"></div>
+        </fieldset>
+
+        <fieldset class="desktop-group">
+          <legend>पावती व युनिट माहिती</legend>
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label class="lbl-w105">युनिट प्रकार :</label>
+              <select id="regUnitType" onchange="onRegUnitTypeChanged()">
+                <option value="Bunny">Bunny</option>
+                <option value="Cub">Cub</option>
+                <option value="Bulbul">Bulbul</option>
+                <option value="Scout">Scout</option>
+                <option value="Guide">Guide</option>
+                <option value="Rover">Rover</option>
+                <option value="Ranger">Ranger</option>
+                <option value="Squirrel">Squirrel</option>
+              </select>
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w105">पावती क्रमांक :</label>
+              <input type="text" id="regReceiptNo" placeholder="पावती क्र. टाका" />
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w95">पावती दिनांक :</label>
+              <input type="date" id="regReceiptDate" />
+            </div>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f4">
+              <label class="lbl-w105">पथकाचे नाव :</label>
+              <input type="text" id="regUnitName" placeholder="पथकाचे नाव टाका" />
+            </div>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label class="lbl-w105">तालुका कोड :</label>
+              <input type="text" id="regTalukaCode" readonly style="text-align:center;font-weight:bold;" />
+            </div>
+            <div class="inline-field f2">
+              <label class="lbl-w105">चार्टर क्रमांक :</label>
+              <div class="charter-pill" id="regCharterLabel">शाळा निवडा</div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="desktop-group">
+          <legend>युनिट लीडर व सहाय्यक युनिट लीडर</legend>
+          <div class="leader-subcard">
+            <strong style="color:#17365d;display:block;margin-bottom:8px;">युनिट लीडर (अनिवार्य)</strong>
+            <div class="h-row">
+              <div class="inline-field f4">
+                <label class="lbl-w105">नाव :</label>
+                <input type="text" id="regLeaderName" oninput="updateRegTotals()" />
+              </div>
+            </div>
+            <div class="h-row">
+              <div class="inline-field f1">
+                <label class="lbl-w105">मोबाईल क्रमांक :</label>
+                <input type="text" id="regLeaderMobile" placeholder="मोबाईल क्रमांक" maxlength="15" />
+              </div>
+              <div class="inline-field f2">
+                <label class="lbl-w65">प्रशिक्षण :</label>
+                <select id="regLeaderTraining">
+                  <option value="">-- निवडा --</option>
+                  <option value="अप्रशिक्षित">अप्रशिक्षित</option>
+                  <option value="प्राथमिक प्रशिक्षण (Basic Course)">प्राथमिक प्रशिक्षण (Basic Course)</option>
+                  <option value="प्रगत प्रशिक्षण (Advanced Course)">प्रगत प्रशिक्षण (Advanced Course)</option>
+                  <option value="हिमालय वुड बॅज (Himalayan Wood Badge)">हिमालय वुड बॅज (Himalayan Wood Badge)</option>
+                  <option value="सहाय्यक लीडर ट्रेनर (Assistant Leader Trainer)">सहाय्यक लीडर ट्रेनर (Assistant Leader Trainer)</option>
+                  <option value="लीडर ट्रेनर (Leader Trainer)">लीडर ट्रेनर (Leader Trainer)</option>
+                </select>
+              </div>
+              <div class="inline-field f1">
+                <label>अधिकारपत्र क्रमांक :</label>
+                <input type="text" id="regLeaderWarrant" placeholder="अधिकारपत्र क्र." />
+              </div>
+            </div>
+          </div>
+
+          <div class="leader-subcard" style="margin-bottom:0;">
+            <strong style="color:#17365d;display:block;margin-bottom:8px;">सहाय्यक युनिट लीडर (ऐच्छिक)</strong>
+            <div class="h-row">
+              <div class="inline-field f4">
+                <label class="lbl-w105">नाव :</label>
+                <input type="text" id="regAsstName" oninput="updateRegTotals()" />
+              </div>
+            </div>
+            <div class="h-row">
+              <div class="inline-field f1">
+                <label class="lbl-w105">मोबाईल क्रमांक :</label>
+                <input type="text" id="regAsstMobile" placeholder="मोबाईल क्रमांक" maxlength="15" />
+              </div>
+              <div class="inline-field f2">
+                <label class="lbl-w65">प्रशिक्षण :</label>
+                <select id="regAsstTraining">
+                  <option value="">-- निवडा --</option>
+                  <option value="अप्रशिक्षित">अप्रशिक्षित</option>
+                  <option value="प्राथमिक प्रशिक्षण (Basic Course)">प्राथमिक प्रशिक्षण (Basic Course)</option>
+                  <option value="प्रगत प्रशिक्षण (Advanced Course)">प्रगत प्रशिक्षण (Advanced Course)</option>
+                  <option value="हिमालय वुड बॅज (Himalayan Wood Badge)">हिमालय वुड बॅज (Himalayan Wood Badge)</option>
+                  <option value="सहाय्यक लीडर ट्रेनर (Assistant Leader Trainer)">सहाय्यक लीडर ट्रेनर (Assistant Leader Trainer)</option>
+                  <option value="लीडर ट्रेनर (Leader Trainer)">लीडर ट्रेनर (Leader Trainer)</option>
+                </select>
+              </div>
+              <div class="inline-field f1">
+                <label>अधिकारपत्र क्रमांक :</label>
+                <input type="text" id="regAsstWarrant" placeholder="अधिकारपत्र क्र." />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="desktop-group">
+          <legend>सभासद संख्या</legend>
+          <div class="class-grid" id="regClassGrid"></div>
+        </fieldset>
+
+        <fieldset class="desktop-group">
+          <legend>एकूण संख्या</legend>
+          <div class="h-row">
+            <div class="inline-field f1">
+              <label>सभासद संख्या :</label>
+              <div class="total-box" id="regMemberTotalBox">0</div>
+            </div>
+            <div class="inline-field f1">
+              <label>लीडर संख्या :</label>
+              <div class="total-box" id="regLeaderTotalBox">0</div>
+            </div>
+            <div class="inline-field f2">
+              <label>एकूण सभासद (युनिट लीडरसह) :</label>
+              <div class="grand-total-box" id="regGrandTotalBox">0</div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="panel-card" style="display:flex;justify-content:flex-end;gap:12px;">
+          <button class="btn btn-gray" style="padding:10px 26px;" onclick="if(confirm('सध्याची नोंदणी माहिती साफ करायची आहे का?')) newRegistrationForm()">रद्द करा</button>
+          <button class="btn btn-blue" id="regSaveBtn" style="background:#17365d;padding:10px 28px;" onclick="saveUnitRegistration()">💾 नोंदणी जतन करा</button>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: REGISTRATION RECORDS ==================== -->
+      <div id="pane-registration_records" class="tab-pane hidden">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px;">
+          <h2 style="margin:0;color:#17365d;font-size:22px;">Registration Records</h2>
+          <span style="color:#555;font-weight:bold;">— जतन केलेल्या युनिट नोंदणीची शाळानिहाय यादी (Cloud)</span>
+        </div>
+
+        <div class="panel-card no-print">
+          <div class="h-row">
+            <div class="inline-field f4">
+              <label class="lbl-w80">शोधा</label>
+              <input type="text" id="rrSearch" placeholder="शाळेचे नाव / पथकाचे नाव / लीडर / Charter / UDISE / BSG ID" onkeydown="if(event.key==='Enter') loadRegistrationRecords()" />
+            </div>
+            <button class="btn btn-blue" onclick="loadRegistrationRecords()">🔍 शोधा</button>
+            <button class="btn btn-gray" onclick="clearRrFilters()">Clear</button>
+            <button class="btn btn-purple" onclick="window.print()">🖨 Print</button>
+          </div>
+
+          <div class="h-row">
+            <div class="inline-field f1" id="rrDistCell">
+              <label class="lbl-w65">जिल्हा</label>
+              <select id="rrDistrict" onchange="onRrDistrictChanged()"></select>
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w80">आर्थिक वर्ष</label>
+              <select id="rrYear" onchange="loadRegistrationRecords()"></select>
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w65">तालुका</label>
+              <select id="rrTaluka" onchange="loadRegistrationRecords()"></select>
+            </div>
+            <div class="inline-field f1">
+              <label class="lbl-w95">युनिट प्रकार</label>
+              <select id="rrUnitType" onchange="loadRegistrationRecords()">
+                <option value="">सर्व युनिट प्रकार</option>
+                <option value="Bunny">Bunny</option>
+                <option value="Cub">Cub</option>
+                <option value="Bulbul">Bulbul</option>
+                <option value="Scout">Scout</option>
+                <option value="Guide">Guide</option>
+                <option value="Rover">Rover</option>
+                <option value="Ranger">Ranger</option>
+                <option value="Squirrel">Squirrel</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;">
+          <div>
+            <strong style="font-size:19px;color:#17365d;" id="rrSchoolCount">0</strong> <span style="font-weight:bold;color:#555;">शाळा</span>
+            <span style="margin:0 10px;color:#bbb;">|</span>
+            <strong style="font-size:19px;color:#17365d;" id="rrUnitCount">0</strong> <span style="font-weight:bold;color:#555;">युनिट नोंदणी उपलब्ध</span>
+          </div>
+          <div class="no-print" style="display:flex;gap:8px;">
+            <button class="btn" style="background:#eef3f8;color:#17365d;font-size:12.5px;" onclick="toggleAllRrCards(true)">＋ सर्व उघडा</button>
+            <button class="btn" style="background:#eef3f8;color:#17365d;font-size:12.5px;" onclick="toggleAllRrCards(false)">－ सर्व बंद करा</button>
+          </div>
+        </div>
+
+        <div id="rrGroupsContainer"></div>
+      </div>
+
+      <!-- ==================== TAB: REPORTS (35-COLUMN MASTER REPORT) ==================== -->
+      <div id="pane-reports" class="tab-pane hidden">
+        <h2 style="margin:0 0 10px;color:#17365d;font-size:22px;">
+          Registration Reports - युनिट नोंदणीची आकडेवारी, तालुकानिहाय व युनिट प्रकारनिहाय अहवाल
+        </h2>
+
+        <div class="panel-card no-print">
+          <div class="filter-row" style="margin-bottom:10px;">
+            <div class="filter-cell" id="repDistCell">
+              <label>जिल्हा</label>
+              <select id="repDistrict" onchange="onRepDistrictChanged()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शैक्षणिक वर्ष</label>
+              <select id="repYear" onchange="onRepPrimaryChanged()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>तालुका</label>
+              <select id="repTaluka" onchange="onRepPrimaryChanged()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>युनिट प्रकार</label>
+              <select id="repUnitType" onchange="refreshReportTable()"></select>
+            </div>
+            <div class="filter-cell" style="flex:2 1 260px;">
+              <label>नोंदणीकृत शाळा</label>
+              <select id="repSchool" onchange="refreshReportTable()"></select>
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <div class="filter-cell" style="flex:2 1 320px;">
+              <label>शाळा शोध (UDISE Code / BSG ID / शाळेचे नाव / लीडर)</label>
+              <input type="text" id="repSearch" placeholder="UDISE Code / BSG ID / शाळेचे नाव / युनिट लीडर टाईप करा..." onkeydown="if(event.key==='Enter') refreshReportTable()" />
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;flex:2 1 360px;">
+              <button class="btn btn-blue" style="flex:1;" onclick="refreshReportTable()">🔍 Search</button>
+              <button class="btn btn-red" style="flex:1;" onclick="clearReportFilters()">✖ Clear Filters</button>
+              <button class="btn" style="flex:1;background:#0284c7;color:#fff;" onclick="reloadAllReportFilters()">🔄 Refresh</button>
+              <button class="btn btn-green" style="flex:1;" onclick="exportReportExcel()">📗 Excel</button>
+              <button class="btn btn-purple" style="flex:1;" onclick="printReportTable()">🖨 Print</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="display:grid;grid-template-columns:repeat(4,1fr);text-align:center;padding:10px 14px;">
+          <div>
+            <div style="font-size:24px;font-weight:bold;color:#17365d;" id="repSumUnits">0</div>
+            <div style="color:#555;font-weight:bold;font-size:13.5px;">नोंदणीकृत युनिट</div>
+          </div>
+          <div>
+            <div style="font-size:24px;font-weight:bold;color:#17365d;" id="repSumMembers">0</div>
+            <div style="color:#555;font-weight:bold;font-size:13.5px;">सभासद</div>
+          </div>
+          <div>
+            <div style="font-size:24px;font-weight:bold;color:#17365d;" id="repSumLeaders">0</div>
+            <div style="color:#555;font-weight:bold;font-size:13.5px;">लीडर</div>
+          </div>
+          <div>
+            <div style="font-size:24px;font-weight:bold;color:#17365d;" id="repSumGrand">0</div>
+            <div style="color:#555;font-weight:bold;font-size:13.5px;">एकूण</div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div id="repPrintHeader" class="hidden" style="text-align:center;margin-bottom:10px;"></div>
+          <div class="table-wrap" style="max-height:540px;overflow:auto;">
+            <table class="bsg-table" id="repDataTable" style="min-width:2650px;font-size:12.5px;">
+              <thead id="repTableHead"></thead>
+              <tbody id="repTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: STATISTICS ==================== -->
+      <div id="pane-statistics" class="tab-pane hidden">
+        <div style="background:#17365d;color:#fff;border-radius:10px;padding:12px 18px;margin-bottom:12px;">
+          <h2 style="margin:0;font-size:22px;">📊 सांख्यिकीय अहवाल (Statistics Reports)</h2>
+          <div style="color:#dbeafe;font-size:13.5px;margin-top:2px;">
+            नोंदणी सांख्यिकी अहवाल आणि तालुकानिहाय नोंदणीकृत व नोंदणी न झालेल्या शाळांची यादी
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title" style="margin-bottom:4px;">१. सांख्यिकीय अहवाल (Format 1, 2 &amp; 3)</h3>
+          <p style="margin:0 0 10px;color:#64748b;font-size:13px;">
+            निवडलेल्या आर्थिक वर्षासाठी एकूण, तालुकानिहाय आणि शाळानिहाय युनिट सांख्यिकीय Excel अहवाल तयार करा.
+          </p>
+          <div class="h-row" style="margin-bottom:12px;">
+            <div class="inline-field f1" id="statCensusDistCell">
+              <label>जिल्हा:</label>
+              <select id="statCensusDistrict" onchange="loadStatYears()"></select>
+            </div>
+            <div class="inline-field f1" style="max-width:340px;">
+              <label>आर्थिक वर्ष (अनिवार्य) * :</label>
+              <select id="statCensusYear"></select>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button class="btn btn-blue" style="flex:1;padding:10px 14px;" onclick="generateStatFormat1(true)">📄 Format 1 - एकूण सांख्यिकीय अहवाल</button>
+            <button class="btn btn-blue" style="flex:1;padding:10px 14px;" onclick="generateStatFormat2(true)">🗺️ Format 2 - तालुकानिहाय सांख्यिकीय अहवाल</button>
+            <button class="btn btn-blue" style="flex:1;padding:10px 14px;" onclick="generateStatFormat3(true)">🏫 Format 3 - School wise Units</button>
+            <button class="btn btn-green" style="flex:1;padding:10px 14px;" onclick="generateAllStatFormats()">✅ सर्व 3 अहवाल तयार करा</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title" style="margin-bottom:4px;">२. तालुकानिहाय शाळांची यादी (नोंदणीकृत व नोंदणी न झालेल्या शाळा)</h3>
+          <p style="margin:0 0 10px;color:#64748b;font-size:13px;">
+            आर्थिक वर्ष व तालुका निवडून (व ऐच्छिक शाळा प्रकारानुसार) नोंदणीकृत व नोंदणी न झालेल्या शाळांची स्वतंत्र Excel यादी तयार करा.
+          </p>
+          <div class="filter-row" style="margin-bottom:12px;">
+            <div class="filter-cell" id="statSlDistCell">
+              <label>जिल्हा (अनिवार्य) *</label>
+              <select id="statSlDistrict" onchange="loadStatSchoolListFilters()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>आर्थिक वर्ष (अनिवार्य) *</label>
+              <select id="statSlYear"></select>
+            </div>
+            <div class="filter-cell">
+              <label>तालुका (अनिवार्य) *</label>
+              <select id="statSlTaluka"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शाळा प्रकार (ऐच्छिक)</label>
+              <select id="statSlSchoolType"></select>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <button class="btn" style="flex:1;background:#0d9488;color:#fff;padding:10px 16px;font-size:14px;" onclick="generateStatRegisteredSchools()">🏫 नोंदणीकृत शाळांची तालुकानिहाय यादी</button>
+            <button class="btn btn-amber" style="flex:1;padding:10px 16px;font-size:14px;" onclick="generateStatUnregisteredSchools()">📋 नोंदणी न झालेल्या शाळांची तालुकानिहाय यादी</button>
+          </div>
+        </div>
+
+        <div id="statStatusBanner" style="background:#ffffff;border:1px solid #cbd5e1;border-left:4px solid #17365d;border-radius:8px;padding:10px 14px;color:#334155;font-size:13.5px;font-weight:bold;margin-bottom:10px;">
+          अहवाल तयार करण्यासाठी वरील पर्याय निवडा. तयार केलेला Excel अहवाल आपोआप डाउनलोड होईल व खाली प्रीव्ह्यू दिसेल.
+        </div>
+
+        <div class="panel-card hidden" id="statPreviewCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="color:#17365d;font-size:15.5px;" id="statPreviewTitle"></strong>
+            <button class="btn btn-purple no-print" onclick="window.print()">🖨 Print Preview</button>
+          </div>
+          <div class="table-wrap" style="max-height:460px;overflow:auto;">
+            <table class="bsg-table" id="statPreviewTable" style="font-size:12.5px;"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: SHQ TABLES ==================== -->
+      <div id="pane-shq_tables" class="tab-pane hidden">
+        <div style="margin-bottom:10px;">
+          <h2 style="margin:0;color:#17365d;font-size:23px;">SHQ Tables</h2>
+          <div style="color:#4b5563;font-size:13.5px;">लॉटनिहाय युनिट माहिती व SHQ अहवाल तयार करा (Cloud)</div>
+        </div>
+
+        <fieldset class="desktop-group no-print">
+          <legend>अहवालासाठी निवड</legend>
+          <div class="filter-row">
+            <div class="filter-cell" id="shqDistCell">
+              <label>जिल्हा</label>
+              <select id="shqDistrict" onchange="loadShqYears()"></select>
+            </div>
+            <div class="filter-cell">
+              <label>शैक्षणिक वर्ष</label>
+              <select id="shqYear"></select>
+            </div>
+            <div class="filter-cell">
+              <label>लॉट</label>
+              <select id="shqLot">
+                <option value="लॉट १">लॉट १</option>
+                <option value="लॉट २">लॉट २</option>
+                <option value="लॉट ३">लॉट ३</option>
+                <option value="जिल्हा परिषद">जिल्हा परिषद</option>
+              </select>
+            </div>
+            <div class="filter-cell" style="flex:2 1 260px;">
+              <label>विभाग (केवळ Lot_wise_units व Page_wise_lot_totals या दोन अहवालांसाठी)</label>
+              <select id="shqSection">
+                <option value="स्क्विरल">स्क्विरल</option>
+                <option value="बनी">बनी</option>
+                <option value="कब">कब</option>
+                <option value="स्काऊट">स्काऊट</option>
+                <option value="रोव्हर">रोव्हर</option>
+                <option value="बुलबुल">बुलबुल</option>
+                <option value="गाईड">गाईड</option>
+                <option value="रेंजर">रेंजर</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="panel-card no-print" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <button class="btn btn-blue" style="background:#17365d;padding:11px 14px;" onclick="generateShqLotReport(true)">Lot_wise_units तयार करा</button>
+          <button class="btn btn-blue" style="background:#17365d;padding:11px 14px;" onclick="generateShqPageReport(true)">Page_wise_lot_totals तयार करा</button>
+          <button class="btn btn-blue" style="background:#17365d;padding:11px 14px;" onclick="generateShqSaraniReport(true)">SHQ_Sarani तयार करा</button>
+          <button class="btn btn-green" style="padding:11px 14px;" onclick="generateAllShqReports()">सर्व 3 अहवाल तयार करा</button>
+        </div>
+
+        <div id="shqStatusBanner" style="background:#ffffff;border:1px solid #cbd5e1;border-left:4px solid #17365d;border-radius:8px;padding:10px 14px;color:#334155;font-size:13.5px;font-weight:bold;margin-bottom:10px;">
+          डेटाबेसमधील नोंदणी निवडा आणि अहवाल तयार करा.
+        </div>
+
+        <div class="panel-card hidden" id="shqPreviewCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="color:#17365d;font-size:15.5px;" id="shqPreviewTitle"></strong>
+            <button class="btn btn-purple no-print" onclick="window.print()">🖨 Print Preview</button>
+          </div>
+          <div class="table-wrap" style="max-height:460px;overflow:auto;">
+            <table class="bsg-table" id="shqPreviewTable" style="font-size:12.5px;"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: ZP REPORTS ==================== -->
+      <div id="pane-zp_reports" class="tab-pane hidden">
+        <div style="background:#17365d;color:#fff;border-radius:10px;padding:12px 18px;margin-bottom:12px;">
+          <h2 style="margin:0;font-size:22px;">🏫 जिल्हा परिषद शाळा अहवाल (ZP Schools Reports)</h2>
+          <div style="color:#dbeafe;font-size:13.5px;margin-top:2px;">
+            जिल्हा परिषद शाळांची नोंदणी तक्ता (ZP Regi), तालुकानिहाय संख्या (ZP Talukawise Statistics) आणि शुल्क विवरण तक्ता (ZP Sarani)
+          </div>
+        </div>
+
+        <div class="panel-card no-print">
+          <h3 class="panel-title" style="margin-bottom:4px;">जिल्हा परिषद (ZP) नोंदणी व शुल्क अहवाल निर्मिती</h3>
+          <p style="margin:0 0 12px;color:#64748b;font-size:13px;">
+            नोंदणी डेटाबेसमधील 'जिल्हा परिषद' शाळा प्रकाराच्या नोंदींवरून खालील तीन स्वतंत्र Excel अहवाल तयार करा.
+          </p>
+
+          <div class="h-row" style="margin-bottom:14px;">
+            <div class="inline-field f1" id="zpDistCell" style="max-width:260px;">
+              <label>जिल्हा:</label>
+              <select id="zpDistrict" onchange="loadZpYears()"></select>
+            </div>
+            <div class="inline-field f1" style="max-width:290px;">
+              <label>आर्थिक वर्ष (अनिवार्य) * :</label>
+              <select id="zpYear" onchange="updateLiveZpSummary()"></select>
+            </div>
+            <div id="zpLiveSummary" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px;padding:7px 14px;color:#1e3a8a;font-size:13.5px;font-weight:bold;">
+              जिल्हा परिषद शाळा: 0 &nbsp;|&nbsp; एकूण पथक: 0
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <button class="btn btn-blue" style="padding:12px 16px;font-size:14px;" onclick="generateZpRegi(true)">📋 १. जिल्हा परिषद नोंदणी तक्ता (ZP Regi)</button>
+            <button class="btn" style="background:#0d9488;color:#fff;padding:12px 16px;font-size:14px;" onclick="generateZpTalukawise(true)">🗺️ २. तालुकानिहाय नोंदणी संख्या (ZP Talukawise Statistics)</button>
+            <button class="btn btn-purple" style="padding:12px 16px;font-size:14px;" onclick="generateZpSarani(true)">💰 ३. पथक नोंदणी विवरण व शुल्क तक्ता (ZP Sarani)</button>
+            <button class="btn btn-green" style="padding:12px 16px;font-size:14px;" onclick="generateAllZpReports()">✅ सर्व 3 ZP अहवाल एकाच वेळी तयार करा</button>
+          </div>
+        </div>
+
+        <div id="zpStatusBanner" style="background:#ffffff;border:1px solid #cbd5e1;border-left:4px solid #17365d;border-radius:8px;padding:10px 14px;color:#334155;font-size:13.5px;font-weight:bold;margin-bottom:10px;">
+          ZP अहवाल तयार करण्यासाठी आर्थिक वर्ष तपासा आणि बटण निवडा.
+        </div>
+
+        <div class="panel-card hidden" id="zpPreviewCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="color:#17365d;font-size:15.5px;" id="zpPreviewTitle"></strong>
+            <button class="btn btn-purple no-print" onclick="window.print()">🖨 Print Preview</button>
+          </div>
+          <div class="table-wrap" style="max-height:460px;overflow:auto;">
+            <table class="bsg-table" id="zpPreviewTable" style="font-size:12.5px;"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB: USER MANAGEMENT (STATE HQ ONLY) ==================== -->
+      <div id="pane-user_management" class="tab-pane hidden">
+        <div class="dash-split" style="grid-template-columns:1.35fr 1fr;margin-bottom:12px;">
+          <!-- 1. DISTRICT & TALUKA MASTER -->
+          <fieldset class="desktop-group" style="margin-bottom:0;">
+            <legend>१. जिल्हा व तालुका व्यवस्थापन (District &amp; Taluka Master)</legend>
+            <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:12px;margin-bottom:10px;">
+              <!-- Add District -->
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px;">
+                <strong style="color:#17365d;display:block;margin-bottom:8px;">नवीन जिल्हा जोडा</strong>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <input type="text" id="umDistName" placeholder="जिल्हा नाव * (उदा. नागपूर)" />
+                  <input type="text" id="umDistCode" placeholder="जिल्हा कोड * (उदा. NGP)" maxlength="6" />
+                  <input type="text" id="umDivName" placeholder="विभाग (उदा. नागपूर विभाग)" />
+                  <button class="btn btn-blue" style="background:#17365d;" onclick="umAddDistrict()">＋ जिल्हा जतन करा</button>
+                </div>
+              </div>
+
+              <!-- Districts Directory -->
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <strong style="color:#17365d;font-size:13px;" id="umDistCountLbl">नोंदणीकृत जिल्हे (0)</strong>
+                  <button class="btn" style="background:#fef3c7;color:#92400e;font-size:12px;padding:3px 8px;" onclick="umOpenRenameDistrict()">✏️ निवडलेला जिल्हा बदला</button>
+                </div>
+                <div class="table-wrap" style="max-height:175px;overflow-y:auto;">
+                  <table class="bsg-table" style="font-size:12.5px;">
+                    <thead>
+                      <tr><th>जिल्हा</th><th style="width:55px;">कोड</th><th>विभाग</th><th style="width:55px;">तालुके</th></tr>
+                    </thead>
+                    <tbody id="umDistrictsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Taluka Sub-section -->
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;">
+              <div class="h-row" style="margin-bottom:8px;">
+                <strong style="color:#14532d;font-size:13px;">जिल्हानिहाय तालुका जोडा / पहा:</strong>
+                <select id="umTalDistSel" style="max-width:190px;" onchange="umRenderTalukas()"></select>
+                <input type="text" id="umTalNameInput" placeholder="तालुक्याचे नाव (उदा. काटोल)" style="flex:2;" />
+                <input type="text" id="umTalCodeInput" placeholder="कोड (KT)" maxlength="4" style="max-width:85px;" />
+                <button class="btn" style="background:#0f766e;color:#fff;" onclick="umAddTaluka()">＋ तालुका जोडा</button>
+              </div>
+              <div class="table-wrap" style="max-height:150px;overflow-y:auto;">
+                <table class="bsg-table" style="font-size:12.5px;">
+                  <thead>
+                    <tr><th style="width:50px;">अ.क्र.</th><th>तालुक्याचे नाव</th><th style="width:95px;">तालुका कोड</th><th style="width:85px;">कृती</th></tr>
+                  </thead>
+                  <tbody id="umTalukasBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- 2. CREATE CLOUD USER -->
+          <fieldset class="desktop-group" style="margin-bottom:0;">
+            <legend>२. नवीन युजर खाते तयार करा (Create Cloud User)</legend>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">युजरनेम *:</label>
+                <input type="text" id="umNewUsername" placeholder="उदा. nagpur किंवा akola (English lowercase)" style="width:100%;" />
+              </div>
+              <div>
+                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पासवर्ड *:</label>
+                <input type="text" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड (उदा. Ngp@MSBSG2026!)" style="width:100%;" />
+              </div>
+              <div>
+                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पूर्ण नाव *:</label>
+                <input type="text" id="umNewFullname" placeholder="कार्यालय / अधिकाऱ्याचे नाव" style="width:100%;" />
+              </div>
+              <div>
+                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">भूमिका (Role) *:</label>
+                <select id="umNewRole" style="width:100%;" onchange="document.getElementById('umNewDistrict').disabled = (this.value !== 'district_admin')">
+                  <option value="district_admin">District Admin (जिल्हा कार्यालय)</option>
+                  <option value="state_viewer">State Viewer (राज्य निरीक्षक - Read Only)</option>
+                  <option value="state_admin">State Admin (राज्य प्रशासक)</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">जिल्हा निवडा *:</label>
+                <select id="umNewDistrict" style="width:100%;"></select>
+              </div>
+              <button class="btn btn-green" style="padding:10px;font-size:14px;margin-top:4px;" onclick="umCreateUser()">✓ नवीन युजर तयार करा</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 3. REGISTERED CLOUD USERS -->
+        <fieldset class="desktop-group">
+          <legend>३. नोंदणीकृत युजर्स यादी (Registered Cloud Users)</legend>
+          <div class="h-row" style="margin-bottom:10px;">
+            <input type="text" id="umUserSearch" placeholder="🔍 युजरनेम किंवा पूर्ण नावाने शोधा..." style="flex:2;" oninput="umApplyUserFilters()" />
+            <select id="umUserDistFilter" style="flex:1;" onchange="umApplyUserFilters()"></select>
+            <select id="umUserRoleFilter" style="flex:1;" onchange="umApplyUserFilters()">
+              <option value="">सर्व भूमिका (All Roles)</option>
+              <option value="district_admin">District Admin</option>
+              <option value="state_admin">State Admin</option>
+              <option value="state_viewer">State Viewer</option>
+              <option value="developer">Developer</option>
+            </select>
+            <select id="umUserStatusFilter" style="flex:1;" onchange="umApplyUserFilters()">
+              <option value="">सर्व स्थिती (All)</option>
+              <option value="active">सक्रिय (Active)</option>
+              <option value="inactive">निष्क्रिय (Inactive)</option>
+            </select>
+            <button class="btn btn-gray" onclick="umClearUserFilters()">Clear</button>
+            <button class="btn btn-blue" style="background:#17365d;" onclick="loadUserManagementAll()">⟳ Refresh</button>
+            <span class="count-pill" id="umUserCountLbl">0 युजर्स</span>
+          </div>
+
+          <div class="table-wrap" style="max-height:360px;overflow-y:auto;">
+            <table class="bsg-table">
+              <thead>
+                <tr>
+                  <th>युजरनेम</th>
+                  <th>पूर्ण नाव</th>
+                  <th>भूमिका (Role)</th>
+                  <th>जिल्हा</th>
+                  <th>स्थिती (Status)</th>
+                  <th>शेवटचे लॉगिन</th>
+                  <th style="width:205px;">कृती (Action)</th>
+                </tr>
+              </thead>
+              <tbody id="umUsersBody"></tbody>
+            </table>
+          </div>
+        </fieldset>
+      </div>
+    </main>
+  </section>
+
+  <!-- RENAME DISTRICT MODAL (STATE HQ ONLY) -->
+  <div class="modal-backdrop hidden" id="renameDistrictModal">
+    <div class="modal-box" style="max-width:460px;">
+      <h3 style="margin:0 0 6px;color:#17365d;" id="rdModalTitle">जिल्हा संपादन</h3>
+      <p style="color:#475569;font-size:12.5px;margin:0 0 12px;">
+        टीप: जिल्ह्याचे नाव बदलल्यास त्या जिल्ह्यातील सर्व तालुके, शाळा, नोंदणी आणि युजर खाती आपोआप अपडेट होतील.
+      </p>
+      <div class="modal-grid">
+        <div class="full">
+          <label>जिल्ह्याचे नवीन नाव * :</label>
+          <input type="text" id="rdNewName" />
+        </div>
+        <div>
+          <label>जिल्हा कोड * :</label>
+          <input type="text" id="rdNewCode" maxlength="6" />
+        </div>
+        <div>
+          <label>विभाग :</label>
+          <input type="text" id="rdNewDiv" />
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-gray" onclick="document.getElementById('renameDistrictModal').classList.add('hidden')">रद्द करा</button>
+        <button class="btn btn-blue" style="background:#17365d;" onclick="umSaveRenameDistrict()">💾 बदल जतन करा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SESSION EXPIRATION / STAY LOGGED IN POPUP -->
+  <div class="modal-backdrop hidden" id="sessionTimeoutModal">
+    <div class="modal-box" style="max-width:460px;text-align:center;border-top:6px solid #d97706;">
+      <h3 style="margin:0 0 8px;color:#b45309;font-size:20px;">⚠️ सत्र कालबाह्य सूचना (Session Expiring)</h3>
+      <p style="color:#334155;font-size:14.5px;margin:0 0 12px;line-height:1.5;">
+        तुमचे लॉगिन सत्र संपत आले आहे किंवा प्रणाली निष्क्रिय (Inactive) आहे.<br />
+        पुढे काम सुरू ठेवण्यासाठी खालील बटण दाबा:
+      </p>
+      <div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:10px;margin-bottom:16px;">
+        <span style="font-size:22px;font-weight:bold;color:#92400e;" id="sessionWarnCountdown">60</span>
+        <span style="font-size:14px;font-weight:bold;color:#92400e;"> सेकंदात आपोआप लॉग आउट होईल...</span>
+      </div>
+      <div style="display:flex;justify-content:center;gap:12px;">
+        <button class="btn btn-gray" onclick="signOutUser(true)">लॉग आउट (Logout)</button>
+        <button class="btn btn-green" style="padding:9px 22px;" onclick="stayLoggedIn()">✓ लॉगिन सुरू ठेवा (Stay Logged In)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT SCHOOL MODAL (DISTRICT ADMIN ONLY) -->
+  <div class="modal-backdrop hidden" id="schoolModal">
+    <div class="modal-box">
+      <h3 style="margin:0;color:#17365d;" id="schoolModalTitle">नवीन शाळा नोंदवा</h3>
+      <div class="modal-grid">
+        <div class="full">
+          <label>शाळेचे नाव * :</label>
+          <input type="text" id="mSchName" />
+        </div>
+        <div class="full">
+          <label>पत्ता :</label>
+          <input type="text" id="mSchAddr" />
+        </div>
+        <div>
+          <label>तालुका * :</label>
+          <select id="mSchTaluka"></select>
+        </div>
+        <div>
+          <label>PIN Code :</label>
+          <input type="text" id="mSchPin" maxlength="6" />
+        </div>
+        <div>
+          <label>UDISE Code :</label>
+          <input type="text" id="mSchUdise" maxlength="15" />
+        </div>
+        <div>
+          <label>BSG ID :</label>
+          <input type="text" id="mSchBsg" />
+        </div>
+        <div>
+          <label>माध्यम :</label>
+          <select id="mSchMedium">
+            <option>मराठी</option><option>इंग्रजी</option><option>उर्दू</option><option>हिंदी</option><option>सेमी इंग्रजी</option>
+          </select>
+        </div>
+        <div>
+          <label>शाळा प्रकार :</label>
+          <select id="mSchType">
+            <option>खाजगी अनुदानित</option><option>खाजगी विनाअनुदानित</option><option>जिल्हा परिषद</option>
+            <option>नगर परिषद / मनपा</option><option>शासकीय / आश्रमशाळा</option><option>महाविद्यालय</option>
+          </select>
+        </div>
+        <div class="full">
+          <label>शाळा स्तर :</label>
+          <select id="mSchLevel">
+            <option>प्राथमिक</option><option>माध्यमिक</option><option>उच्च माध्यमिक</option>
+            <option>प्राथमिक व माध्यमिक</option><option>माध्यमिक व उच्च माध्यमिक</option><option>वरिष्ठ महाविद्यालय</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-gray" onclick="closeSchoolModal()">रद्द करा (Cancel)</button>
+        <button class="btn btn-green" onclick="saveSchoolModal()">💾 शाळा जतन करा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCHOOL FINDER MODAL -->
+  <div class="modal-backdrop hidden" id="regSchoolFinderModal">
+    <div class="modal-box" style="max-width:1020px;padding:18px 20px;">
+      <h3 style="margin:0 0 4px;color:#17365d;font-size:19px;">शाळा शोधा व निवडा (School Finder)</h3>
+      <div style="color:#555;font-size:13px;margin-bottom:10px;">शाळेचे नाव (मराठी/इंग्रजी), UDISE कोड, BSG ID किंवा तालुक्यानुसार शोधा.</div>
+
+      <div class="panel-card" style="padding:10px 12px;margin-bottom:8px;">
+        <div class="h-row">
+          <div class="inline-field f1">
+            <label>जिल्हा:</label>
+            <select id="sfDistrict" onchange="onSfDistrictChanged()"></select>
+          </div>
+          <div class="inline-field f1">
+            <label>तालुका:</label>
+            <select id="sfTaluka" onchange="searchRegSchools()"></select>
+          </div>
+          <div class="inline-field f1">
+            <label>शाळा प्रकार:</label>
+            <select id="sfSchoolType" onchange="searchRegSchools()"></select>
+          </div>
+          <div class="inline-field f2">
+            <label>शोधा:</label>
+            <input type="text" id="sfQuery" placeholder="शाळेचे नाव / UDISE / BSG ID / पत्ता..." onkeydown="if(event.key==='Enter') searchRegSchools()" />
+          </div>
+          <button class="btn btn-blue" onclick="searchRegSchools()">🔍 शोधा</button>
+          <button class="btn btn-gray" onclick="clearRegSchoolFinder()">Clear</button>
+        </div>
+      </div>
+
+      <div id="sfCountLabel" style="color:#666;font-size:12.5px;font-weight:bold;margin-bottom:6px;">0 शाळा सापडल्या</div>
+
+      <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+        <table class="bsg-table">
+          <thead>
+            <tr>
+              <th style="width:45px;">#</th>
+              <th style="width:55px;">ID</th>
+              <th id="sfDistColHdr" style="width:100px;">जिल्हा</th>
+              <th style="width:120px;">UDISE Code</th>
+              <th style="width:110px;">BSG ID</th>
+              <th>शाळेचे नाव (School Name)</th>
+              <th style="width:115px;">तालुका (Taluka)</th>
+              <th style="width:85px;">माध्यम</th>
+              <th style="width:145px;">शाळा प्रकार</th>
+            </tr>
+          </thead>
+          <tbody id="sfTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+        <span style="color:#777;font-size:12.5px;">💡 टीप: शाळेवर डबल-क्लिक करून लगेच निवड करू शकता.</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-gray" onclick="closeRegSchoolFinder()">रद्द करा (Cancel)</button>
+          <button class="btn btn-green" onclick="confirmRegSchoolChoice()">✓ ही शाळा निवडा (Select School)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW SCHOOL REGISTRATION DETAILS MODAL -->
+  <div class="modal-backdrop hidden" id="rrDetailModal">
+    <div class="modal-box" style="max-width:840px;max-height:88vh;overflow-y:auto;">
+      <div id="rrDetailHeader"></div>
+      <div id="rrDetailUnits" style="margin:12px 0;"></div>
+      <div id="rrDetailTotals"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+        <button class="btn btn-blue" style="background:#17365d;" onclick="document.getElementById('rrDetailModal').classList.add('hidden')">बंद करा</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
