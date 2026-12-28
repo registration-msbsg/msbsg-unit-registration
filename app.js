@@ -4779,3 +4779,85 @@ async function umResetUserPassword(userId, username, targetRole) {
   document.addEventListener("keyup", runV7Normalize, true);
   document.addEventListener("input", runV7Normalize, true);
 })();
+
+
+// === GODREJ1_PATCH_V8 ===
+(function () {
+  const CONS = "[\u0915-\u0939\u0958-\u095F]";
+  const AA = "\u093E";       // ा
+  const CANDRA_E = "\u0945"; // ॅ
+  const CANDRA_O = "\u0949"; // ॉ
+  const U_VOWEL = "\u0909";  // उ
+  const OO_VOWEL = "\u090A"; // ऊ
+  const PA = "\u092A";       // प
+  const PHA = "\u092B";      // फ
+  const HALANT = "\u094D";   // ्
+
+  if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
+    delete GODREJ1_MAP["W"];
+    delete GODREJ1_MAP["Q"];
+  }
+
+  function setValueAndCaret(el, nextVal, caretPos) {
+    el.value = nextVal;
+    const pos = Math.max(0, Math.min(nextVal.length, caretPos));
+    try { el.setSelectionRange(pos, pos); } catch (_) {}
+  }
+
+  function normalizeV8(text) {
+    let out = String(text || "");
+    out = out.replace(new RegExp("(" + CONS + ")" + AA + "(?:" + OO_VOWEL + "|" + CANDRA_E + ")", "g"), "$1" + AA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA, "g"), "$1" + AA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + CANDRA_E);
+    out = out.replace(/\u094D+/g, HALANT);
+    return out;
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    if (e.ctrlKey || e.altKey || e.metaKey || !e.shiftKey) return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+
+    const isShiftW = e.key === "W" || e.code === "KeyW";
+    const isShiftQ = e.key === "Q" || e.code === "KeyQ";
+    if (!isShiftW && !isShiftQ) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const before = el.value.slice(0, start);
+    const after = el.value.slice(end);
+
+    let nextBefore = before;
+
+    if (isShiftW) {
+      const consAaRe = new RegExp("(" + CONS + AA + ")$");
+      const consRe = new RegExp("(" + CONS + ")$");
+      if (consAaRe.test(before)) {
+        nextBefore = before + CANDRA_O;
+      } else if (consRe.test(before)) {
+        nextBefore = before + CANDRA_E;
+      } else {
+        return; // Blank / non-consonant: do not insert ऊ
+      }
+    }
+
+    if (isShiftQ) {
+      if (before.endsWith(U_VOWEL)) {
+        nextBefore = before.slice(0, -1) + OO_VOWEL;
+      } else if (before.endsWith(PA)) {
+        nextBefore = before.slice(0, -1) + PHA;
+      } else {
+        return; // Remove standalone Shift+Q -> फ
+      }
+    }
+
+    const next = normalizeV8(nextBefore + after);
+    setValueAndCaret(el, next, Math.min(next.length, nextBefore.length));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, true);
+})();
