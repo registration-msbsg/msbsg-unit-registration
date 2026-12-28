@@ -51,7 +51,7 @@ function setMarathiTypingMode(mode) {
 // Exact C-DAC GIST Floating Keyboard (Godrej1 Layout)
 const GODREJ1_MAP = {
   // Top row (0-9 unshifted remain standard English digits 0-9)
-  "`": "़", "~": "र्",
+  "`": "़", "~": "\u0949",
   "!": "ङ", "@": "/", "#": ":", "$": "=", "%": "-",
   "^": "\"", "&": "(", "*": ")", "(": "त्र", ")": "ऋ",
   "-": ".", "_": "'", "=": ".", "+": "द्य",
@@ -69,7 +69,7 @@ const GODREJ1_MAP = {
   "p": "च", "P": "च्",
   "[": "ख्", "{": "क्ष्",
   "]": ",", "}": "द्व",
-  "\\": "ृ", "|": "र्",
+  "\\": "ृ", "|": "\u094D",
 
   // ASDF row
   "a": "ं", "A": "ा",
@@ -4435,3 +4435,67 @@ async function umResetUserPassword(userId, username, targetRole) {
   }
   alert(`युजर '${username}' साठी नवीन पासवर्ड यशस्वीरित्या जतन झाला आहे.`);
 }
+
+// === GODREJ1_PATCH_4_FIXES ===
+(function () {
+  if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
+    GODREJ1_MAP["|"] = "\u094D"; // Shift + \ => Halant (्)
+    if (!GODREJ1_MAP["~"]) GODREJ1_MAP["~"] = "\u0949"; // ॉ fallback
+  }
+
+  function normalizeGodrej1(text) {
+    let out = String(text || "");
+    out = out.replace(/इर्/g, "ई");
+    out = out.replace(/([\u0915-\u0939\u0958-\u095F])र([\u093F\u0940])/g, "$1\u094D\u0930$2");
+    out = out.replace(/ड\u0949\u093E/g, "डॉ");
+    out = out.replace(/ड\u093E\u0949/g, "डॉ");
+    return out;
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+
+    const isShiftBackslash = e.key === "|" || (e.shiftKey && e.code === "Backslash");
+    const isShiftZ = !isShiftBackslash && (e.key === "Z" || (e.shiftKey && e.code === "KeyZ"));
+    if (!isShiftBackslash && !isShiftZ) return;
+
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+
+    if (isShiftBackslash) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const next = normalizeGodrej1(el.value.slice(0, start) + "\u094D" + el.value.slice(end));
+      el.value = next;
+      const pos = Math.min(next.length, start + 1);
+      try { el.setSelectionRange(pos, pos); } catch (_) {}
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+
+    if (isShiftZ && start === end && start > 0 && el.value[start - 1] === "इ") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const next = normalizeGodrej1(el.value.slice(0, start - 1) + "ई" + el.value.slice(end));
+      el.value = next;
+      const pos = Math.min(next.length, start);
+      try { el.setSelectionRange(pos, pos); } catch (_) {}
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, true);
+
+  document.addEventListener("input", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+    const fixed = normalizeGodrej1(el.value);
+    if (fixed !== el.value) {
+      const pos = el.selectionStart ?? fixed.length;
+      el.value = fixed;
+      try { el.setSelectionRange(pos, pos); } catch (_) {}
+    }
+  }, true);
+})();
