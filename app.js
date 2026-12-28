@@ -4629,3 +4629,59 @@ async function umResetUserPassword(userId, username, targetRole) {
     bindBackupButton();
   }
 })();
+
+
+// === GODREJ1_PATCH_V6 ===
+(function () {
+  const CONS = "[\u0915-\u0939\u0958-\u095F]";
+  const CANDRA_O = "\u0949"; // ॉ
+  const AE_MATRA = "\u0948"; // ै (adjust to "\u0945" if you strictly want Candra E ॅ)
+  const AA_MATRA = "\u093E"; // ा
+  const OO_VOWEL = "\u090A"; // ऊ
+
+  function normalizeShiftWAndVowels(text) {
+    let out = String(text || "");
+
+    // 1. Consonant + ऊ (from Shift+W after consonant, e.g. मऊ -> मॅ)
+    out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + AE_MATRA);
+
+    // 2. Consonant + ा + ऊ (e.g. डाऊ -> डॉ)
+    out = out.replace(new RegExp("(" + CONS + ")" + AA_MATRA + OO_VOWEL, "g"), "$1" + AA_MATRA + CANDRA_O);
+
+    // 3. Consonant + ॉ + ा -> Consonant + ा + ॉ (canonical order for डॉ, फॉ, हॉ)
+    out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA_MATRA, "g"), "$1" + AA_MATRA + CANDRA_O);
+
+    // 4. Other common Remington/Godrej1 vowel & matra cleanups
+    out = out.replace(/अ\u093E/g, "आ");
+    out = out.replace(/अ\u094C/g, "औ");
+    out = out.replace(/अ\u0947/g, "ए");
+    out = out.replace(/अ\u0948/g, "ऐ");
+    out = out.replace(/अ\u0902/g, "अं");
+
+    return out;
+  }
+
+  function applyV6ToInput(el) {
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+    const cur = el.value;
+    const next = normalizeShiftWAndVowels(cur);
+    if (next !== cur) {
+      const start = el.selectionStart ?? next.length;
+      const diff = next.length - cur.length;
+      el.value = next;
+      const pos = Math.max(0, Math.min(next.length, start + diff));
+      try { el.setSelectionRange(pos, pos); } catch (_) {}
+    }
+  }
+
+  document.addEventListener("keyup", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    applyV6ToInput(e.target);
+  }, true);
+
+  document.addEventListener("input", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    applyV6ToInput(e.target);
+  }, true);
+})();
