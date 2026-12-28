@@ -51,7 +51,7 @@ function setMarathiTypingMode(mode) {
 // Exact C-DAC GIST Floating Keyboard (Godrej1 Layout)
 const GODREJ1_MAP = {
   // Top row (0-9 unshifted remain standard English digits 0-9)
-  "`": "़", "~": "\u0949",
+  "`": "़", "~": "र्",
   "!": "ङ", "@": "/", "#": ":", "$": "=", "%": "-",
   "^": "\"", "&": "(", "*": ")", "(": "त्र", ")": "ऋ",
   "-": ".", "_": "'", "=": ".", "+": "द्य",
@@ -69,7 +69,7 @@ const GODREJ1_MAP = {
   "p": "च", "P": "च्",
   "[": "ख्", "{": "क्ष्",
   "]": ",", "}": "द्व",
-  "\\": "ृ", "|": "\u094D",
+  "\\": "ृ", "|": "र्",
 
   // ASDF row
   "a": "ं", "A": "ा",
@@ -4436,20 +4436,46 @@ async function umResetUserPassword(userId, username, targetRole) {
   alert(`युजर '${username}' साठी नवीन पासवर्ड यशस्वीरित्या जतन झाला आहे.`);
 }
 
-// === GODREJ1_PATCH_4_FIXES ===
+// === GODREJ1_PATCH_V3 ===
 (function () {
-  if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
-    GODREJ1_MAP["|"] = "\u094D"; // Shift + \ => Halant (्)
-    if (!GODREJ1_MAP["~"]) GODREJ1_MAP["~"] = "\u0949"; // ॉ fallback
-  }
+  const CONS = "[\u0915-\u0939\u0958-\u095F]";
 
-  function normalizeGodrej1(text) {
+  function normalizeGodrej1Value(text) {
     let out = String(text || "");
+
+    // 1. प्रि / clusters: पि + z (पि्र / प्र / पि्र) => प्रि (and same for ि/ी on any consonant)
+    out = out.replace(new RegExp("(" + CONS + ")[\u093F\uE001]्र", "g"), "$1\u094D\u0930\u093F");
+    out = out.replace(new RegExp("(" + CONS + ")ी्र", "g"), "$1\u094D\u0930\u0940");
+    out = out.replace(new RegExp("(" + CONS + ")र([\u093F\u0940])", "g"), "$1\u094D\u0930$2");
+
+    // 2. ई: इ + Shift+Z (र्इ / इर् / इ्) => ई
+    out = out.replace(/र्इ/g, "ई");
     out = out.replace(/इर्/g, "ई");
-    out = out.replace(/([\u0915-\u0939\u0958-\u095F])र([\u093F\u0940])/g, "$1\u094D\u0930$2");
+    out = out.replace(/इ\u094D/g, "ई");
+
+    // 3. डॉ: डा + Shift+W (डाऊ / डाॉ) => डॉ
+    out = out.replace(/डाऊ/g, "डॉ");
+    out = out.replace(/डा\u0949/g, "डॉ");
     out = out.replace(/ड\u0949\u093E/g, "डॉ");
     out = out.replace(/ड\u093E\u0949/g, "डॉ");
+
+    // 4. द्: द + \ (दृ) => द्
+    out = out.replace(/दृ/g, "द्");
+
     return out;
+  }
+
+  function patchElementValue(el, transformFn) {
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const before = transformFn(el.value.slice(0, start));
+    const after = el.value.slice(end);
+    const next = before + after;
+    if (next !== el.value) {
+      el.value = next;
+      const pos = Math.min(next.length, before.length);
+      try { el.setSelectionRange(pos, pos); } catch (_) {}
+    }
   }
 
   document.addEventListener("keydown", function (e) {
@@ -4458,44 +4484,35 @@ async function umResetUserPassword(userId, username, targetRole) {
     const el = e.target;
     if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
 
-    const isShiftBackslash = e.key === "|" || (e.shiftKey && e.code === "Backslash");
-    const isShiftZ = !isShiftBackslash && (e.key === "Z" || (e.shiftKey && e.code === "KeyZ"));
-    if (!isShiftBackslash && !isShiftZ) return;
+    const isBackslash = e.key === "\\" || e.code === "Backslash";
+    const isShiftZ = e.key === "Z" || (e.shiftKey && e.code === "KeyZ");
+    const isShiftW = e.key === "W" || (e.shiftKey && e.code === "KeyW");
+    const isZ = e.key === "z" || (!e.shiftKey && e.code === "KeyZ");
 
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
+    if (!isBackslash && !isShiftZ && !isShiftW && !isZ) return;
 
-    if (isShiftBackslash) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const next = normalizeGodrej1(el.value.slice(0, start) + "\u094D" + el.value.slice(end));
-      el.value = next;
-      const pos = Math.min(next.length, start + 1);
-      try { el.setSelectionRange(pos, pos); } catch (_) {}
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      return;
-    }
-
-    if (isShiftZ && start === end && start > 0 && el.value[start - 1] === "इ") {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const next = normalizeGodrej1(el.value.slice(0, start - 1) + "ई" + el.value.slice(end));
-      el.value = next;
-      const pos = Math.min(next.length, start);
-      try { el.setSelectionRange(pos, pos); } catch (_) {}
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  }, true);
+    // Let existing Godrej1 handler run first, then normalize the resulting composition
+    setTimeout(function () {
+      patchElementValue(el, function (left) {
+        let out = normalizeGodrej1Value(left);
+        if (isBackslash && out.endsWith("दृ")) {
+          out = out.slice(0, -2) + "द्";
+        }
+        if (isShiftZ && out.endsWith("इर्")) {
+          out = out.slice(0, -2) + "ई";
+        }
+        if (isShiftW && out.endsWith("डाऊ")) {
+          out = out.slice(0, -3) + "डॉ";
+        }
+        return out;
+      });
+    }, 0);
+  }, false);
 
   document.addEventListener("input", function (e) {
     if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
     const el = e.target;
     if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
-    const fixed = normalizeGodrej1(el.value);
-    if (fixed !== el.value) {
-      const pos = el.selectionStart ?? fixed.length;
-      el.value = fixed;
-      try { el.setSelectionRange(pos, pos); } catch (_) {}
-    }
-  }, true);
+    patchElementValue(el, normalizeGodrej1Value);
+  }, false);
 })();
