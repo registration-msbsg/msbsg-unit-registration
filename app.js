@@ -58,7 +58,7 @@ const GODREJ1_MAP = {
 
   // QWERTY row
   "q": "ु", "Q": "फ",
-  "w": "ू", "W": "ऊ",
+  "w": "ू", "W": "\u0945",
   "e": "म", "E": "म्",
   "r": "त", "R": "त्",
   "t": "ज", "T": "ज्",
@@ -4684,4 +4684,98 @@ async function umResetUserPassword(userId, username, targetRole) {
     if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
     applyV6ToInput(e.target);
   }, true);
+})();
+
+
+// === GODREJ1_PATCH_V7 ===
+(function () {
+  const CONS = "[\u0915-\u0939\u0958-\u095F]";
+  const CANDRA_O = "\u0949"; // ॉ
+  const CANDRA_E = "\u0945"; // ॅ (switch to "\u0948" if you prefer ै)
+  const AA_MATRA = "\u093E"; // ा
+  const OO_VOWEL = "\u090A"; // ऊ
+  const U_VOWEL  = "\u0909"; // उ
+  const HALANT   = "\u094D"; // ्
+
+  let handlingShiftQ = false;
+
+  if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
+    if (GODREJ1_MAP["W"] === OO_VOWEL || GODREJ1_MAP["W"] === "ऊ") {
+      delete GODREJ1_MAP["W"];
+    }
+  }
+
+  function normalizeGodrej1V7(text) {
+    let out = String(text || "");
+
+    // 1. उ + halant/reph/Shift+Q artifacts -> ऊ
+    out = out.replace(/उर्/g, OO_VOWEL);
+    out = out.replace(/र्उ/g, OO_VOWEL);
+    out = out.replace(new RegExp(U_VOWEL + HALANT, "g"), OO_VOWEL);
+
+    // 2. Shift+W normalization: consonant+ा+ऊ/ॅ -> डॉ, consonant+ऊ/ॅ -> consonant+ॅ
+    out = out.replace(new RegExp("(" + CONS + ")" + AA_MATRA + "(?:" + OO_VOWEL + "|" + CANDRA_E + ")", "g"), "$1" + AA_MATRA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA_MATRA, "g"), "$1" + AA_MATRA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + CANDRA_E);
+
+    // 3. Common vowel cleanups
+    out = out.replace(/अ\u093E/g, "आ");
+    out = out.replace(/अ\u094C/g, "औ");
+    out = out.replace(/अ\u0947/g, "ए");
+    out = out.replace(/अ\u0948/g, "ऐ");
+    out = out.replace(/अ\u0902/g, "अं");
+
+    // 4. Deduplicate halants
+    out = out.replace(/\u094D+/g, HALANT);
+    return out;
+  }
+
+  function setValueAndCaret(el, nextVal, caretPos) {
+    el.value = nextVal;
+    const pos = Math.max(0, Math.min(nextVal.length, caretPos));
+    try { el.setSelectionRange(pos, pos); } catch (_) {}
+  }
+
+  // Intercept Shift+Q directly after उ so it produces ऊ (instead of legacy W->ऊ)
+  document.addEventListener("keydown", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+
+    const isShiftQ = e.key === "Q" || (e.shiftKey && e.code === "KeyQ");
+    if (!isShiftQ) return;
+
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    if (start === end && start > 0 && el.value[start - 1] === U_VOWEL) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (handlingShiftQ || e.repeat) return;
+      handlingShiftQ = true;
+      try {
+        const next = normalizeGodrej1V7(el.value.slice(0, start - 1) + OO_VOWEL + el.value.slice(end));
+        setValueAndCaret(el, next, start);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      } finally {
+        setTimeout(function () { handlingShiftQ = false; }, 0);
+      }
+    }
+  }, true);
+
+  function runV7Normalize(e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+    const cur = el.value;
+    const next = normalizeGodrej1V7(cur);
+    if (next !== cur) {
+      const start = el.selectionStart ?? next.length;
+      const diff = next.length - cur.length;
+      setValueAndCaret(el, next, start + diff);
+    }
+  }
+
+  document.addEventListener("keyup", runV7Normalize, true);
+  document.addEventListener("input", runV7Normalize, true);
 })();
