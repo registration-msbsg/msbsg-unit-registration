@@ -4436,28 +4436,35 @@ async function umResetUserPassword(userId, username, targetRole) {
   alert(`युजर '${username}' साठी नवीन पासवर्ड यशस्वीरित्या जतन झाला आहे.`);
 }
 
-// === GODREJ1_PATCH_V4 ===
+// === GODREJ1_PATCH_V5 ===
 (function () {
   const CONS = "[\u0915-\u0939\u0958-\u095F]";
+  const HALANT = "\u094D";
+  let handlingShiftBackslash = false;
 
   if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
-    GODREJ1_MAP["|"] = "\u094D"; // Shift + \\ => Halant (्), never Reph
+    GODREJ1_MAP["|"] = HALANT;
+    if (!GODREJ1_MAP["~"]) GODREJ1_MAP["~"] = "\u0949";
   }
 
   function normalizeGodrej1(text) {
     let out = String(text || "");
-    // 1. प्रि: पि्र / प\u093F्र / प\uE001्र => प्रि
-    out = out.replace(new RegExp("(" + CONS + ")[\u093F\uE001]्र", "g"), "$1\u094D\u0930\u093F");
-    out = out.replace(new RegExp("(" + CONS + ")ी्र", "g"), "$1\u094D\u0930\u0940");
-    out = out.replace(new RegExp("(" + CONS + ")र([\u093F\u0940])", "g"), "$1\u094D\u0930$2");
-    // 2. ई: इ + Shift+Z (इर् / र्इ) => ई
+    // Collapse accidental double/multiple halants first (क्् -> क्, द्् -> द्)
+    out = out.replace(/\u094D+/g, HALANT);
+    // प्रि / clusters
+    out = out.replace(new RegExp("(" + CONS + ")[\u093F\uE001]्र", "g"), "$1" + HALANT + "\u0930\u093F");
+    out = out.replace(new RegExp("(" + CONS + ")ी्र", "g"), "$1" + HALANT + "\u0930\u0940");
+    out = out.replace(new RegExp("(" + CONS + ")र([\u093F\u0940])", "g"), "$1" + HALANT + "\u0930$2");
+    // ई
     out = out.replace(/इर्/g, "ई");
     out = out.replace(/र्इ/g, "ई");
-    // 3. डॉ: डा + Shift+W (डाऊ / डा\u0949) => डॉ
+    // डॉ
     out = out.replace(/डाऊ/g, "डॉ");
     out = out.replace(/डा\u0949/g, "डॉ");
-    // 4. Halant cleanup if Shift+\ left र् on a trailing consonant
-    out = out.replace(new RegExp("(" + CONS + ")र्$", "g"), "$1\u094D");
+    out = out.replace(/ड\u0949\u093E/g, "डॉ");
+    out = out.replace(/ड\u093E\u0949/g, "डॉ");
+    // Final halant deduplication after cluster rewrites
+    out = out.replace(/\u094D+/g, HALANT);
     return out;
   }
 
@@ -4467,7 +4474,6 @@ async function umResetUserPassword(userId, username, targetRole) {
     try { el.setSelectionRange(pos, pos); } catch (_) {}
   }
 
-  // Capture-phase intercept so Shift+\ always produces halant (्) instead of र्
   document.addEventListener("keydown", function (e) {
     if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -4479,12 +4485,26 @@ async function umResetUserPassword(userId, username, targetRole) {
 
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (handlingShiftBackslash || e.repeat) return;
 
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
-    const next = normalizeGodrej1(el.value.slice(0, start) + "\u094D" + el.value.slice(end));
-    setValueAndCaret(el, next, start + 1);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    handlingShiftBackslash = true;
+    try {
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? start;
+      const before = el.value.slice(0, start);
+      const after = el.value.slice(end);
+
+      let nextBefore = before;
+      if (!before.endsWith(HALANT)) {
+        nextBefore = before + HALANT;
+      }
+      const next = normalizeGodrej1(nextBefore + after);
+      const caret = Math.min(next.length, nextBefore.length);
+      setValueAndCaret(el, next, caret);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    } finally {
+      setTimeout(function () { handlingShiftBackslash = false; }, 0);
+    }
   }, true);
 
   function runPostNormalize(e) {
@@ -4502,110 +4522,4 @@ async function umResetUserPassword(userId, username, targetRole) {
 
   document.addEventListener("keyup", runPostNormalize, true);
   document.addEventListener("input", runPostNormalize, true);
-})();
-
-
-// === MSBSG_FULL_DISTRICT_BACKUP_V1 ===
-(function () {
-  async function fetchBackupRows(tableName, districtName, isState) {
-    if (typeof fetchAllBatched === "function") {
-      return await fetchAllBatched(tableName, "*", (q) =>
-        !isState && districtName ? q.eq("district_name", districtName) : q
-      );
-    }
-    let q = sb.from(tableName).select("*").order("id", { ascending: true });
-    if (!isState && districtName) q = q.eq("district_name", districtName);
-    const { data, error } = await q;
-    if (error) throw error;
-    return data || [];
-  }
-
-  async function downloadFullDistrictBackup() {
-    if (typeof XLSX === "undefined") {
-      alert("Excel लायब्ररी (SheetJS) लोड झालेली नाही. कृपया इंटरनेट कनेक्शन तपासा.");
-      return;
-    }
-    if (typeof sb === "undefined" || !sb) {
-      alert("Supabase कनेक्शन उपलब्ध नाही.");
-      return;
-    }
-
-    const btn = document.getElementById("btn-district-backup");
-    const prevText = btn ? btn.innerHTML : "";
-
-    try {
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = "⏳ Backup तयार होत आहे...";
-      }
-
-      const isState = Boolean(sessionState && sessionState.isStateLevel && !sessionState.districtName);
-      const distName = (sessionState && sessionState.districtName) || "";
-
-      const [schoolsData, regsData, talukasData] = await Promise.all([
-        fetchBackupRows("schools", distName, isState),
-        fetchBackupRows("unit_registrations", distName, isState),
-        fetchBackupRows("district_talukas", distName, isState)
-      ]);
-
-      const now = new Date();
-      const stamp = now.toISOString().slice(0, 10);
-      const scopeLabel = isState ? "State_All_Districts" : (distName || "District");
-
-      const summaryRows = [
-        { Field: "Backup Generated On", Value: now.toLocaleString("en-IN") },
-        { Field: "Username", Value: (sessionState && sessionState.username) || "" },
-        { Field: "Role", Value: (sessionState && sessionState.role) || "" },
-        { Field: "Scope", Value: isState ? "All Accessible Districts" : distName },
-        { Field: "Schools Count", Value: schoolsData.length },
-        { Field: "Unit Registrations Count", Value: regsData.length },
-        { Field: "Talukas Count", Value: talukasData.length }
-      ];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Backup_Summary");
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(schoolsData.length ? schoolsData : [{ Info: "No schools found" }]),
-        "Schools_Master"
-      );
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(regsData.length ? regsData : [{ Info: "No registrations found" }]),
-        "Unit_Registrations"
-      );
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(talukasData.length ? talukasData : [{ Info: "No talukas found" }]),
-        "Talukas"
-      );
-
-      const safeScope = String(scopeLabel).replace(/[^a-zA-Z0-9_-]/g, "_");
-      XLSX.writeFile(wb, `MSBSG_Full_Backup_${safeScope}_${stamp}.xlsx`);
-    } catch (err) {
-      console.error("Full district backup failed:", err);
-      alert("बॅकअप तयार करताना त्रुटी: " + (err.message || err));
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = prevText;
-      }
-    }
-  }
-
-  window.downloadFullDistrictBackup = downloadFullDistrictBackup;
-
-  function bindBackupButton() {
-    const btn = document.getElementById("btn-district-backup");
-    if (btn && !btn.dataset.msbsgBackupBound) {
-      btn.dataset.msbsgBackupBound = "true";
-      btn.addEventListener("click", downloadFullDistrictBackup);
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bindBackupButton);
-  } else {
-    bindBackupButton();
-  }
 })();
