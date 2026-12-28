@@ -4503,3 +4503,109 @@ async function umResetUserPassword(userId, username, targetRole) {
   document.addEventListener("keyup", runPostNormalize, true);
   document.addEventListener("input", runPostNormalize, true);
 })();
+
+
+// === MSBSG_FULL_DISTRICT_BACKUP_V1 ===
+(function () {
+  async function fetchBackupRows(tableName, districtName, isState) {
+    if (typeof fetchAllBatched === "function") {
+      return await fetchAllBatched(tableName, "*", (q) =>
+        !isState && districtName ? q.eq("district_name", districtName) : q
+      );
+    }
+    let q = sb.from(tableName).select("*").order("id", { ascending: true });
+    if (!isState && districtName) q = q.eq("district_name", districtName);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function downloadFullDistrictBackup() {
+    if (typeof XLSX === "undefined") {
+      alert("Excel लायब्ररी (SheetJS) लोड झालेली नाही. कृपया इंटरनेट कनेक्शन तपासा.");
+      return;
+    }
+    if (typeof sb === "undefined" || !sb) {
+      alert("Supabase कनेक्शन उपलब्ध नाही.");
+      return;
+    }
+
+    const btn = document.getElementById("btn-district-backup");
+    const prevText = btn ? btn.innerHTML : "";
+
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = "⏳ Backup तयार होत आहे...";
+      }
+
+      const isState = Boolean(sessionState && sessionState.isStateLevel && !sessionState.districtName);
+      const distName = (sessionState && sessionState.districtName) || "";
+
+      const [schoolsData, regsData, talukasData] = await Promise.all([
+        fetchBackupRows("schools", distName, isState),
+        fetchBackupRows("unit_registrations", distName, isState),
+        fetchBackupRows("district_talukas", distName, isState)
+      ]);
+
+      const now = new Date();
+      const stamp = now.toISOString().slice(0, 10);
+      const scopeLabel = isState ? "State_All_Districts" : (distName || "District");
+
+      const summaryRows = [
+        { Field: "Backup Generated On", Value: now.toLocaleString("en-IN") },
+        { Field: "Username", Value: (sessionState && sessionState.username) || "" },
+        { Field: "Role", Value: (sessionState && sessionState.role) || "" },
+        { Field: "Scope", Value: isState ? "All Accessible Districts" : distName },
+        { Field: "Schools Count", Value: schoolsData.length },
+        { Field: "Unit Registrations Count", Value: regsData.length },
+        { Field: "Talukas Count", Value: talukasData.length }
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Backup_Summary");
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(schoolsData.length ? schoolsData : [{ Info: "No schools found" }]),
+        "Schools_Master"
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(regsData.length ? regsData : [{ Info: "No registrations found" }]),
+        "Unit_Registrations"
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(talukasData.length ? talukasData : [{ Info: "No talukas found" }]),
+        "Talukas"
+      );
+
+      const safeScope = String(scopeLabel).replace(/[^a-zA-Z0-9_-]/g, "_");
+      XLSX.writeFile(wb, `MSBSG_Full_Backup_${safeScope}_${stamp}.xlsx`);
+    } catch (err) {
+      console.error("Full district backup failed:", err);
+      alert("बॅकअप तयार करताना त्रुटी: " + (err.message || err));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevText;
+      }
+    }
+  }
+
+  window.downloadFullDistrictBackup = downloadFullDistrictBackup;
+
+  function bindBackupButton() {
+    const btn = document.getElementById("btn-district-backup");
+    if (btn && !btn.dataset.msbsgBackupBound) {
+      btn.dataset.msbsgBackupBound = "true";
+      btn.addEventListener("click", downloadFullDistrictBackup);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindBackupButton);
+  } else {
+    bindBackupButton();
+  }
+})();
