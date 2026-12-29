@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="mr">
 <head>
-  <meta name="robots" content="noindex, nofollow" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>महाराष्ट्र राज्य भारत स्काऊटस् आणि गाईडस् - Unit Registration Cloud System</title>
@@ -33,7 +32,7 @@
             <option value="phonetic">⌨ मराठी (Phonetic: Shri -> श्री)</option>
           </select>
           <button class="btn-header" onclick="openChangePassword()">🔑 पासवर्ड बदला</button>
-          <button id="btn-district-backup" class="btn-header no-print" type="button">📥 Full District Backup (.xlsx)</button>
+          <button id="btn-district-backup" class="btn-header no-print" type="button" onclick="downloadFullDistrictBackup()">📥 Full District Backup (.xlsx)</button>
           <button class="btn-header logout" onclick="signOutUser(false)">लॉग आउट (Logout)</button>
         </div>
       </div>
@@ -869,7 +868,7 @@
               </div>
               <div>
                 <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पासवर्ड *:</label>
-                <input type="password" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड" autocomplete="new-password" style="width:100%;" />
+                <input type="text" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड (उदा. Ngp@MSBSG2026!)" style="width:100%;" />
               </div>
               <div>
                 <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पूर्ण नाव *:</label>
