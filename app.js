@@ -1075,9 +1075,19 @@ let smInitialized = false;
 async function initSchoolMasterTab() {
   if (!smInitialized) {
     if (!sessionState.districtName) {
-      document.getElementById("smDistrict").innerHTML =
-        `<option value="">सर्व जिल्हे (All Districts)</option>` +
-        allDistricts.map((d) => `<option value="${d}">${d}</option>`).join("");
+      const sel = document.getElementById("smDistrict");
+      sel.innerHTML = "";
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = "सर्व जिल्हे (All Districts)";
+      sel.appendChild(defaultOpt);
+
+      allDistricts.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        sel.appendChild(opt);
+      });
     }
     await loadSmFilterDropdowns();
     smInitialized = true;
