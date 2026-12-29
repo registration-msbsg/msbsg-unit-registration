@@ -1,0 +1,8 @@
+*.bak
+*.bak.*
+*.py
+*.xlsx
+*.csv
+*.sql
+.env
+.env.*
