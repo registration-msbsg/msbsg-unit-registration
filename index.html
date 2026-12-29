@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="mr">
 <head>
+  <meta name="robots" content="noindex, nofollow" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>महाराष्ट्र राज्य भारत स्काऊटस् आणि गाईडस् - Unit Registration Cloud System</title>
@@ -32,7 +33,7 @@
             <option value="phonetic">⌨ मराठी (Phonetic: Shri -> श्री)</option>
           </select>
           <button class="btn-header" onclick="openChangePassword()">🔑 पासवर्ड बदला</button>
-          <button id="btn-district-backup" class="btn-header no-print" type="button" onclick="downloadFullDistrictBackup()">📥 Full District Backup (.xlsx)</button>
+          <button id="btn-district-backup" class="btn-header no-print" type="button">📥 Full District Backup (.xlsx)</button>
           <button class="btn-header logout" onclick="signOutUser(false)">लॉग आउट (Logout)</button>
         </div>
       </div>
@@ -828,12 +829,18 @@
                   <button class="btn" style="background:#fef3c7;color:#92400e;font-size:12px;padding:3px 8px;" onclick="umOpenRenameDistrict()">✏️ निवडलेला जिल्हा बदला</button>
                 </div>
                 <div class="table-wrap" style="max-height:175px;overflow-y:auto;">
-                  <table class="bsg-table" style="font-size:12.5px;">
-                    <thead>
-                      <tr><th>जिल्हा</th><th style="width:55px;">कोड</th><th>विभाग</th><th style="width:55px;">तालुके</th></tr>
-                    </thead>
-                    <tbody id="umDistrictsBody"></tbody>
-                  </table>
+                  <table class="data-table" id="umMasterTable">
+    <thead>
+      <tr>
+        <th style="width:70px;">अ.क्र. / कोड</th>
+        <th>जिल्हा / तालुका नाव</th>
+        <th style="width:150px;">विभाग / जिल्हा</th>
+        <th style="width:90px;">संख्या / कोड</th>
+        <th style="width:170px;">कृती (Action)</th>
+      </tr>
+    </thead>
+    <tbody id="umMasterBody"></tbody>
+  </table>
                 </div>
               </div>
             </div>
@@ -848,12 +855,7 @@
                 <button class="btn" style="background:#0f766e;color:#fff;" onclick="umAddTaluka()">＋ तालुका जोडा</button>
               </div>
               <div class="table-wrap" style="max-height:150px;overflow-y:auto;">
-                <table class="bsg-table" style="font-size:12.5px;">
-                  <thead>
-                    <tr><th style="width:50px;">अ.क्र.</th><th>तालुक्याचे नाव</th><th style="width:95px;">तालुका कोड</th><th style="width:85px;">कृती</th></tr>
-                  </thead>
-                  <tbody id="umTalukasBody"></tbody>
-                </table>
+                
               </div>
             </div>
           </fieldset>
@@ -868,7 +870,7 @@
               </div>
               <div>
                 <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पासवर्ड *:</label>
-                <input type="text" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड (उदा. Ngp@MSBSG2026!)" style="width:100%;" />
+                <input type="password" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड" autocomplete="new-password" style="width:100%;" />
               </div>
               <div>
                 <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पूर्ण नाव *:</label>
@@ -1119,5 +1121,22 @@
   </div>
 
   <script src="app.js"></script>
+
+<div id="umEditTalukaModal" class="modal hidden" style="position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;z-index:9999;">
+  <div class="panel-card" style="width:420px;max-width:92vw;background:#fff;padding:18px;border-radius:10px;">
+    <h3 style="margin-top:0;">तालुका माहिती संपादित करा (Edit Taluka)</h3>
+    <input type="hidden" id="umEditTalId">
+    <label>जिल्हा (District)</label>
+    <select id="umEditTalDistrict" class="input" style="width:100%;margin-bottom:10px;"></select>
+    <label>तालुक्याचे नाव (Taluka Name)</label>
+    <input type="text" id="umEditTalName" class="input" style="width:100%;margin-bottom:10px;">
+    <label>तालुका कोड (Taluka Code)</label>
+    <input type="text" id="umEditTalCode" class="input" style="width:100%;margin-bottom:14px;">
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" class="btn" onclick="umCloseEditTaluka()">रद्द करा</button>
+      <button type="button" class="btn btn-green" onclick="umSaveEditTaluka()">जतन करा (Save)</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
