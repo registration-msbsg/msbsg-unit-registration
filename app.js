@@ -4370,8 +4370,8 @@ function umApplyUserFilters() {
       const actionHtml = isProtected
         ? `<span style="color:#64748b;">संरक्षित (Protected)</span>`
         : `<div style="display:flex;gap:6px;justify-content:center;">
-             <button class="btn ${active ? "btn-red" : "btn-green"}" style="padding:3px 8px;font-size:12px;" onclick="umToggleUserStatus('${u.id}', ${!active}, '${role}')">${active ? "निष्क्रिय करा" : "सक्रिय करा"}</button>
-             <button class="btn btn-blue" style="padding:3px 8px;font-size:12px;" onclick="umResetUserPassword('${u.id}', '${cleanVal(u.username).replace(/'/g, "\\'")}', '${role}')">🔑 पासवर्ड</button>
+             <button class="btn ${active ? "btn-red" : "btn-green"}" style="padding:3px 8px;font-size:12px;" onclick='umToggleUserStatus(${escapeHtml(uIdJs)}, ${nextActive}, ${escapeHtml(uRoleJs)})'>${active ? "निष्क्रिय करा" : "सक्रिय करा"}</button>
+             <button class="btn btn-blue" style="padding:3px 8px;font-size:12px;" onclick='umResetUserPassword(${escapeHtml(uIdJs)}, ${escapeHtml(uNameJs)}, ${escapeHtml(uRoleJs)})'>🔑 पासवर्ड</button>
            </div>`;
 
       return `
