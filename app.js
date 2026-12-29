@@ -4118,17 +4118,7 @@ async function umLoadDistrictsAndTalukas() {
   });
 
   document.getElementById("umDistCountLbl").textContent = `नोंदणीकृत जिल्हे (${umDistricts.length})`;
-  document.getElementById("umDistrictsBody").innerHTML = umDistricts
-    .map(
-      (d, idx) => `
-      <tr onclick="umSelectDistrictRow(${idx}, this)" ondblclick="umSelectDistrictRow(${idx}, this); umOpenRenameDistrict();">
-        <td class="tb" style="color:#17365d;">${escapeHtml(cleanVal(d.district_name))}</td>
-        <td class="tc">${escapeHtml(cleanVal(d.district_code))}</td>
-        <td>${escapeHtml(cleanVal(d.division_name) || "-")}</td>
-        <td class="tc tb" style="color:#0f766e;">${escapeHtml(talukaCounts[cleanVal(d.district_name)] || 0)}</td>
-      </tr>`
-    )
-    .join("");
+  umRenderConsolidatedMaster();
 
   const opts = umDistricts
     .map((d) => `<option value="${escapeHtml(cleanVal(d.district_name))}">${escapeHtml(cleanVal(d.district_name))} (${escapeHtml(cleanVal(d.district_code))})</option>`)
@@ -4249,25 +4239,7 @@ async function umAddDistrict() {
 function umRenderTalukas() {
   const dist = document.getElementById("umTalDistSel").value;
   const list = umTalukas.filter((t) => cleanVal(t.district_name) === dist);
-  document.getElementById("umTalukasBody").innerHTML = list
-    .map(
-      (t, idx) => {
-        const tName = cleanVal(t.taluka_name);
-        const tCode = cleanVal(t.taluka_code);
-        const tIdJs = JSON.stringify(String(t.id ?? ""));
-        const tNameJs = JSON.stringify(tName);
-        return `
-      <tr>
-        <td class="tc">${idx + 1}</td>
-        <td>${escapeHtml(tName)}</td>
-        <td class="tc">${escapeHtml(tCode)}</td>
-        <td class="tc">
-          <button class="btn btn-red" style="padding:2px 8px;font-size:11.5px;" onclick='umDeleteTaluka(${escapeHtml(tIdJs)}, ${escapeHtml(tNameJs)})'>हटवा</button>
-        </td>
-      </tr>`;
-      }
-    )
-    .join("");
+  umRenderConsolidatedMaster();
 }
 
 async function umAddTaluka() {
@@ -4891,3 +4863,148 @@ async function umResetUserPassword(userId, username, targetRole) {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, true);
 })();
+// === UM_CONSOLIDATED_MASTER_PATCH ===
+function umRenderConsolidatedMaster() {
+  const tbody = document.getElementById("umMasterBody");
+  if (!tbody) return;
+
+  const filterDist = document.getElementById("umTalDistSel")?.value || "";
+  const districts = filterDist
+    ? umDistricts.filter((d) => cleanVal(d.district_name) === filterDist)
+    : umDistricts;
+
+  const rows = [];
+
+  districts.forEach((d, dIdx) => {
+    const dName = cleanVal(d.district_name);
+    const dCode = cleanVal(d.district_code);
+    const divName = cleanVal(d.division_name) || "-";
+    const talList = umTalukas.filter((t) => cleanVal(t.district_name) === dName);
+
+    rows.push(`
+      <tr class="um-dist-row" data-didx="${dIdx}" style="background:#eaf2fb;border-top:2px solid #93c5fd;cursor:pointer;">
+        <td class="tc tb" style="color:#17365d;">${escapeHtml(dCode || "-")}</td>
+        <td class="tb" style="color:#0f172a;">🏛️ ${escapeHtml(dName)}</td>
+        <td>${escapeHtml(divName)}</td>
+        <td class="tc tb" style="color:#0f766e;">${talList.length} तालुके</td>
+        <td class="tc">
+          <button type="button" class="btn btn-blue" style="padding:2px 8px;font-size:11.5px;" data-action="rename-dist" data-didx="${dIdx}">जिल्हा बदला</button>
+        </td>
+      </tr>
+    `);
+
+    if (!talList.length) {
+      rows.push(`
+        <tr style="background:#f8fafc;">
+          <td class="tc" style="color:#94a3b8;">—</td>
+          <td colspan="4" style="padding-left:28px;color:#64748b;font-style:italic;">या जिल्ह्यासाठी अद्याप तालुका नोंदवलेला नाही.</td>
+        </tr>
+      `);
+      return;
+    }
+
+    talList.forEach((t, tIdx) => {
+      const tId = String(t.id ?? "");
+      const tName = cleanVal(t.taluka_name);
+      const tCode = cleanVal(t.taluka_code);
+      rows.push(`
+        <tr style="background:#ffffff;">
+          <td class="tc" style="color:#64748b;">${tIdx + 1}</td>
+          <td style="padding-left:28px;border-left:3px solid #3b82f6;">↳ ${escapeHtml(tName)}</td>
+          <td><span style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">${escapeHtml(dName)}</span></td>
+          <td class="tc tb">${escapeHtml(tCode || "-")}</td>
+          <td class="tc">
+            <div style="display:flex;gap:6px;justify-content:center;">
+              <button type="button" class="btn btn-blue" style="padding:2px 8px;font-size:11.5px;" data-action="edit-tal" data-tid="${escapeHtml(tId)}">संपादित करा</button>
+              <button type="button" class="btn btn-red" style="padding:2px 8px;font-size:11.5px;" data-action="delete-tal" data-tid="${escapeHtml(tId)}">हटवा</button>
+            </div>
+          </td>
+        </tr>
+      `);
+    });
+  });
+
+  tbody.innerHTML = rows.join("");
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-action]");
+  const distRow = e.target.closest("tr.um-dist-row");
+
+  if (btn) {
+    const action = btn.dataset.action;
+    if (action === "rename-dist") {
+      const idx = Number(btn.dataset.didx);
+      const tr = document.querySelector(`#umMasterBody tr.um-dist-row[data-didx="${idx}"]`);
+      if (tr) umSelectDistrictRow(idx, tr);
+      umOpenRenameDistrict();
+    } else if (action === "edit-tal") {
+      umOpenEditTaluka(btn.dataset.tid);
+    } else if (action === "delete-tal") {
+      const t = umTalukas.find((x) => String(x.id) === String(btn.dataset.tid));
+      if (t) umDeleteTaluka(t.id, cleanVal(t.taluka_name));
+    }
+    return;
+  }
+
+  if (distRow && distRow.closest("#umMasterBody")) {
+    const idx = Number(distRow.dataset.didx);
+    umSelectDistrictRow(idx, distRow);
+  }
+});
+
+function umOpenEditTaluka(talukaId) {
+  const t = umTalukas.find((x) => String(x.id) === String(talukaId));
+  if (!t) return;
+
+  const distSel = document.getElementById("umEditTalDistrict");
+  distSel.innerHTML = "";
+  umDistricts.forEach((d) => {
+    const dn = cleanVal(d.district_name);
+    const opt = document.createElement("option");
+    opt.value = dn;
+    opt.textContent = `${dn} (${cleanVal(d.district_code)})`;
+    distSel.appendChild(opt);
+  });
+
+  document.getElementById("umEditTalId").value = String(t.id);
+  distSel.value = cleanVal(t.district_name);
+  document.getElementById("umEditTalName").value = cleanVal(t.taluka_name);
+  document.getElementById("umEditTalCode").value = cleanVal(t.taluka_code);
+
+  const modal = document.getElementById("umEditTalukaModal");
+  modal.classList.remove("hidden");
+  modal.style.display = "flex";
+}
+
+function umCloseEditTaluka() {
+  const modal = document.getElementById("umEditTalukaModal");
+  modal.classList.add("hidden");
+  modal.style.display = "none";
+}
+
+async function umSaveEditTaluka() {
+  if (!sessionState.canManageUsers) return;
+  const id = document.getElementById("umEditTalId").value;
+  const district_name = document.getElementById("umEditTalDistrict").value.trim();
+  const taluka_name = document.getElementById("umEditTalName").value.trim();
+  const taluka_code = document.getElementById("umEditTalCode").value.trim().toUpperCase();
+
+  if (!district_name || !taluka_name) {
+    alert("कृपया जिल्हा आणि तालुक्याचे नाव भरा.");
+    return;
+  }
+
+  const { error } = await sb
+    .from("talukas")
+    .update({ district_name, taluka_name, taluka_code })
+    .eq("id", id);
+
+  if (error) {
+    alert("तालुका अपडेट करताना त्रुटी: " + error.message);
+    return;
+  }
+
+  umCloseEditTaluka();
+  await umLoadDistrictsAndTalukas();
+}
