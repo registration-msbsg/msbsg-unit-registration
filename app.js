@@ -579,7 +579,7 @@ async function signInUser() {
 
 async function signOutUser(autoExpired = false) {
   if (!autoExpired) {
-    if (!confirm("तुम्हाला लॉग आउट करून दुसऱ्या युजरने लॉगिन करायचे आहे का?")) return;
+    if (!confirm("तुम्हाला लॉग आउट करायचे आहे का?")) return;
   }
   stopSessionTimer();
   try {
