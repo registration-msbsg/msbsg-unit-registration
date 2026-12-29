@@ -25,6 +25,15 @@ const sessionState = {
   }
 };
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // =========================================================
 // BUILT-IN MARATHI TYPING ENGINE (C-DAC ISM GODREJ1 + PHONETIC)
 // =========================================================
@@ -4113,16 +4122,16 @@ async function umLoadDistrictsAndTalukas() {
     .map(
       (d, idx) => `
       <tr onclick="umSelectDistrictRow(${idx}, this)" ondblclick="umSelectDistrictRow(${idx}, this); umOpenRenameDistrict();">
-        <td class="tb" style="color:#17365d;">${cleanVal(d.district_name)}</td>
-        <td class="tc">${cleanVal(d.district_code)}</td>
-        <td>${cleanVal(d.division_name) || "-"}</td>
-        <td class="tc tb" style="color:#0f766e;">${talukaCounts[cleanVal(d.district_name)] || 0}</td>
+        <td class="tb" style="color:#17365d;">${escapeHtml(cleanVal(d.district_name))}</td>
+        <td class="tc">${escapeHtml(cleanVal(d.district_code))}</td>
+        <td>${escapeHtml(cleanVal(d.division_name) || "-")}</td>
+        <td class="tc tb" style="color:#0f766e;">${escapeHtml(talukaCounts[cleanVal(d.district_name)] || 0)}</td>
       </tr>`
     )
     .join("");
 
   const opts = umDistricts
-    .map((d) => `<option value="${cleanVal(d.district_name)}">${cleanVal(d.district_name)} (${cleanVal(d.district_code)})</option>`)
+    .map((d) => `<option value="${escapeHtml(cleanVal(d.district_name))}">${escapeHtml(cleanVal(d.district_name))} (${escapeHtml(cleanVal(d.district_code))})</option>`)
     .join("");
 
   document.getElementById("umNewDistrict").innerHTML = opts;
@@ -4242,15 +4251,21 @@ function umRenderTalukas() {
   const list = umTalukas.filter((t) => cleanVal(t.district_name) === dist);
   document.getElementById("umTalukasBody").innerHTML = list
     .map(
-      (t, idx) => `
+      (t, idx) => {
+        const tName = cleanVal(t.taluka_name);
+        const tCode = cleanVal(t.taluka_code);
+        const tIdJs = JSON.stringify(String(t.id ?? ""));
+        const tNameJs = JSON.stringify(tName);
+        return `
       <tr>
         <td class="tc">${idx + 1}</td>
-        <td>${cleanVal(t.taluka_name)}</td>
-        <td class="tc">${cleanVal(t.taluka_code)}</td>
+        <td>${escapeHtml(tName)}</td>
+        <td class="tc">${escapeHtml(tCode)}</td>
         <td class="tc">
-          <button class="btn btn-red" style="padding:2px 8px;font-size:11.5px;" onclick="umDeleteTaluka(${t.id}, '${cleanVal(t.taluka_name).replace(/'/g, "\\'")}')">हटवा</button>
+          <button class="btn btn-red" style="padding:2px 8px;font-size:11.5px;" onclick='umDeleteTaluka(${escapeHtml(tIdJs)}, ${escapeHtml(tNameJs)})'>हटवा</button>
         </td>
-      </tr>`
+      </tr>`;
+      }
     )
     .join("");
 }
@@ -4347,6 +4362,11 @@ function umApplyUserFilters() {
       const isProtected = u.id === sessionState.userId || ["developer", "state_admin"].includes(role);
       const lastLogin = (cleanVal(u.last_login) || "-").slice(0, 19).replace("T", " ");
 
+      const uIdJs = JSON.stringify(String(u.id ?? ""));
+      const uNameJs = JSON.stringify(cleanVal(u.username));
+      const uRoleJs = JSON.stringify(role);
+      const nextActive = String(!active);
+
       const actionHtml = isProtected
         ? `<span style="color:#64748b;">संरक्षित (Protected)</span>`
         : `<div style="display:flex;gap:6px;justify-content:center;">
@@ -4356,12 +4376,12 @@ function umApplyUserFilters() {
 
       return `
         <tr>
-          <td class="tb">${cleanVal(u.username)}</td>
-          <td>${cleanVal(u.full_name)}</td>
-          <td class="tc">${role}</td>
-          <td>${cleanVal(u.district_name) || "सर्व राज्य (State)"}</td>
+          <td class="tb">${escapeHtml(cleanVal(u.username))}</td>
+          <td>${escapeHtml(cleanVal(u.full_name))}</td>
+          <td class="tc">${escapeHtml(role)}</td>
+          <td>${escapeHtml(cleanVal(u.district_name) || "सर्व राज्य (State)")}</td>
           <td class="tc tb" style="color:${active ? "#15803d" : "#dc2626"};">${active ? "सक्रिय (Active)" : "निष्क्रिय (Inactive)"}</td>
-          <td class="tc">${lastLogin}</td>
+          <td class="tc">${escapeHtml(lastLogin)}</td>
           <td class="tc">${actionHtml}</td>
         </tr>`;
     })
