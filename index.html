@@ -918,7 +918,7 @@
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px;">
                 <input type="text" id="umDistName" placeholder="जिल्हा नाव * (उदा. नागपूर)" style="flex:1;min-width:115px;padding:4px 7px;" />
                 <input type="text" id="umDistCode" placeholder="कोड * (NGP)" maxlength="6" style="width:74px;padding:4px 7px;" />
@@ -933,7 +933,7 @@
               </div>
             </div>
 
-            <div class="table-wrap" style="max-height:520px;overflow:auto;">
+            <div class="table-wrap" style="max-height:310px;overflow:auto;">
               <table class="data-table" id="umMasterTable" style="width:100%;border-collapse:collapse;table-layout:fixed;">
                 <thead>
                   <tr>
@@ -949,16 +949,16 @@
             </div>
           </fieldset>
 
-          <!-- 2. CREATE CLOUD USER -->
-          <fieldset class="desktop-group" style="margin-bottom:0;">
+          <!-- 2. CREATE CLOUD USER (COMPACT) -->
+          <fieldset class="desktop-group" style="margin-bottom:0;padding:10px 12px;">
             <legend>२. नवीन युजर खाते तयार करा (Create Cloud User)</legend>
-            <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;align-items:end;">
               <div>
-                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">युजरनेम *:</label>
-                <input type="text" id="umNewUsername" placeholder="उदा. nagpur किंवा akola (English lowercase)" style="width:100%;" />
+                <label style="font-weight:bold;font-size:12px;color:#1e3a5f;display:block;margin-bottom:2px;">युजरनेम *:</label>
+                <input type="text" id="umNewUsername" placeholder="nagpur / akola" style="width:100%;padding:5px 8px;" />
               </div>
               <div>
-                <label style="font-weight:bold;font-size:13px;color:#1e3a5f;display:block;margin-bottom:3px;">पासवर्ड *:</label>
+                <label style="font-weight:bold;font-size:12px;color:#1e3a5f;display:block;margin-bottom:2px;">पासवर्ड *:</label>
                 <input type="password" id="umNewPassword" placeholder="किमान 8 अक्षरी पासवर्ड" autocomplete="new-password" style="width:100%;" />
               </div>
               <div>
