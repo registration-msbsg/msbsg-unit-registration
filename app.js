@@ -119,12 +119,7 @@ function __msbsgSanitizeGodrej1Insert(left, insertStr) {
   }
   return { left, insertStr };
 }
-function __msbsgPostFixGodrej1Text(text) {
-  // Undo accidental rakar on र + ि/ी when user meant परि/मरि/परी/मरी via key combo
-  return text
-    .replace(/([\u0915-\u0939])\u094D\u0930([\u093F\u0940])/g, "$1\u0930$2")
-    .replace(/(\u0930)\u094D([\u093F\u0940])/g, "$1$2");
-}
+function __msbsgPostFixGodrej1Text(text) { return String(text || "").replace(/([\u0915-\u0939])\u094D\u0930([\u093F\u0940])/g, "$1\u0930$2"); }
 
 
 
@@ -4679,7 +4674,7 @@ async function umResetUserPassword(userId, username, targetRole) {
     out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + AE_MATRA);
 
     // 2. Consonant + ा + ऊ (e.g. डाऊ -> डॉ)
-    out = out.replace(new RegExp("(" + CONS + ")" + AA_MATRA + OO_VOWEL, "g"), "$1" + AA_MATRA + CANDRA_O);
+    // kept ा+ऊ intact (साऊ, काऊ)
 
     // 3. Consonant + ॉ + ा -> Consonant + ा + ॉ (canonical order for डॉ, फॉ, हॉ)
     out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA_MATRA, "g"), "$1" + AA_MATRA + CANDRA_O);
