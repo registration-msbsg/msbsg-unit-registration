@@ -903,53 +903,49 @@
           <!-- 1. DISTRICT & TALUKA MASTER -->
           <fieldset class="desktop-group" style="margin-bottom:0;">
             <legend>१. जिल्हा व तालुका व्यवस्थापन (District &amp; Taluka Master)</legend>
-            <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:12px;margin-bottom:10px;">
-              <!-- Add District -->
-              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px;">
-                <strong style="color:#17365d;display:block;margin-bottom:8px;">नवीन जिल्हा जोडा</strong>
-                <div style="display:flex;flex-direction:column;gap:6px;">
-                  <input type="text" id="umDistName" placeholder="जिल्हा नाव * (उदा. नागपूर)" />
-                  <input type="text" id="umDistCode" placeholder="जिल्हा कोड * (उदा. NGP)" maxlength="6" />
-                  <input type="text" id="umDivName" placeholder="विभाग (उदा. नागपूर विभाग)" />
-                  <button class="btn btn-blue" style="background:#17365d;" onclick="umAddDistrict()">＋ जिल्हा जतन करा</button>
-                </div>
-              </div>
 
-              <!-- Districts Directory -->
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
               <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                  <strong style="color:#17365d;font-size:13px;" id="umDistCountLbl">नोंदणीकृत जिल्हे (0)</strong>
-                  <button class="btn" style="background:#fef3c7;color:#92400e;font-size:12px;padding:3px 8px;" onclick="umOpenRenameDistrict()">✏️ निवडलेला जिल्हा बदला</button>
-                </div>
-                <div class="table-wrap" style="max-height:175px;overflow-y:auto;">
-                  <table class="data-table" id="umMasterTable">
-    <thead>
-      <tr>
-        <th style="width:70px;">अ.क्र. / कोड</th>
-        <th>जिल्हा / तालुका नाव</th>
-        <th style="width:150px;">विभाग / जिल्हा</th>
-        <th style="width:90px;">संख्या / कोड</th>
-        <th style="width:170px;">कृती (Action)</th>
-      </tr>
-    </thead>
-    <tbody id="umMasterBody"></tbody>
-  </table>
-                </div>
+                <strong style="color:#17365d;font-size:13px;" id="umDistCountLbl">नोंदणीकृत जिल्हे (0)</strong>
+                <div id="umMasterSummaryLbl" style="font-size:11.5px;color:#475569;"></div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <select id="umTalDistSel" style="max-width:200px;padding:4px 8px;" onchange="umRenderConsolidatedMaster()">
+                  <option value="">सर्व जिल्हे (All Districts)</option>
+                </select>
+                <input type="text" id="umMasterSearch" placeholder="जिल्हा / तालुका / कोड शोधा..." oninput="umRenderConsolidatedMaster()" style="padding:4px 8px;min-width:190px;" />
+                <button type="button" class="btn" style="background:#fef3c7;color:#92400e;font-size:12px;padding:4px 8px;" onclick="umOpenRenameDistrict()">✏️ निवडलेला जिल्हा बदला</button>
               </div>
             </div>
 
-            <!-- Taluka Sub-section -->
-            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;">
-              <div class="h-row" style="margin-bottom:8px;">
-                <strong style="color:#14532d;font-size:13px;">जिल्हानिहाय तालुका जोडा / पहा:</strong>
-                <select id="umTalDistSel" style="max-width:190px;" onchange="umRenderTalukas()"></select>
-                <input type="text" id="umTalNameInput" placeholder="तालुक्याचे नाव (उदा. काटोल)" style="flex:2;" />
-                <input type="text" id="umTalCodeInput" placeholder="कोड (KT)" maxlength="4" style="max-width:85px;" />
-                <button class="btn" style="background:#0f766e;color:#fff;" onclick="umAddTaluka()">＋ तालुका जोडा</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px;">
+                <input type="text" id="umDistName" placeholder="जिल्हा नाव * (उदा. नागपूर)" style="flex:1;min-width:115px;padding:4px 7px;" />
+                <input type="text" id="umDistCode" placeholder="कोड * (NGP)" maxlength="6" style="width:74px;padding:4px 7px;" />
+                <input type="text" id="umDivName" placeholder="विभाग" style="flex:1;min-width:105px;padding:4px 7px;" />
+                <button type="button" class="btn btn-blue" style="background:#17365d;padding:4px 10px;" onclick="umAddDistrict()">＋ जिल्हा</button>
               </div>
-              <div class="table-wrap" style="max-height:150px;overflow-y:auto;">
-                
+
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:7px;">
+                <input type="text" id="umTalNameInput" placeholder="तालुक्याचे नाव (उदा. काटोल)" style="flex:1;min-width:125px;padding:4px 7px;" />
+                <input type="text" id="umTalCodeInput" placeholder="कोड (KT)" maxlength="4" style="width:74px;padding:4px 7px;" />
+                <button type="button" class="btn" style="background:#0f766e;color:#fff;padding:4px 10px;" onclick="umAddTaluka()">＋ तालुका</button>
               </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:520px;overflow:auto;">
+              <table class="data-table" id="umMasterTable" style="width:100%;border-collapse:collapse;table-layout:fixed;">
+                <thead>
+                  <tr>
+                    <th style="width:88px;white-space:nowrap;cursor:pointer;" onclick="umSetMasterSort('district_code')">अ.क्र. / कोड ⇅</th>
+                    <th style="white-space:nowrap;cursor:pointer;" onclick="umSetMasterSort('district_name')">जिल्हा / तालुका नाव ⇅</th>
+                    <th style="width:170px;white-space:nowrap;cursor:pointer;" onclick="umSetMasterSort('division_name')">विभाग / जिल्हा ⇅</th>
+                    <th style="width:110px;white-space:nowrap;cursor:pointer;" onclick="umSetMasterSort('taluka_count')">संख्या / कोड ⇅</th>
+                    <th style="width:185px;white-space:nowrap;">कृती (Action)</th>
+                  </tr>
+                </thead>
+                <tbody id="umMasterBody"></tbody>
+              </table>
             </div>
           </fieldset>
 
