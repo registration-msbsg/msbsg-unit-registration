@@ -4173,7 +4173,8 @@ async function umLoadDistrictsAndTalukas() {
     .join("");
 
   document.getElementById("umNewDistrict").innerHTML = opts;
-  document.getElementById("umTalDistSel").innerHTML = opts;
+  document.getElementById("umTalDistSel").innerHTML =
+    `<option value="">सर्व जिल्हे (All Districts)</option>` + opts;
   document.getElementById("umUserDistFilter").innerHTML =
     `<option value="">सर्व जिल्हे (All Districts)</option><option value="__STATE__">राज्य मुख्यालय (State HQ)</option>` + opts;
 
@@ -4640,7 +4641,7 @@ function umRenderConsolidatedMaster() {
       rows.push(`
         <tr style="background:#ffffff;">
           <td class="tc" style="color:#64748b;">${tIdx + 1}</td>
-          <td style="padding-left:28px;border-left:3px solid #3b82f6;">↳ ${escapeHtml(tName)}</td>
+          <td style="padding-left:28px;border-left:3px solid #3b82f6;"><span style="display:inline-flex;align-items:center;gap:6px;"><span style="color:#3b82f6;font-weight:bold;">↳</span><span>${escapeHtml(tName)}</span></span></td>
           <td><span style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px;">${escapeHtml(dName)}</span></td>
           <td class="tc tb">${escapeHtml(tCode || "-")}</td>
           <td class="tc">
@@ -4726,7 +4727,7 @@ async function umSaveEditTaluka() {
   }
 
   const { error } = await sb
-    .from("talukas")
+    .from("district_talukas")
     .update({ district_name, taluka_name, taluka_code })
     .eq("id", id);
 
@@ -4737,4 +4738,31 @@ async function umSaveEditTaluka() {
 
   umCloseEditTaluka();
   await umLoadDistrictsAndTalukas();
+}
+// === UM_SORT_HELPER_PATCH ===
+let umSortField = "district_name";
+let umSortDir = "asc";
+
+function umSetMasterSort(field) {
+  if (umSortField === field) {
+    umSortDir = umSortDir === "asc" ? "desc" : "asc";
+  } else {
+    umSortField = field;
+    umSortDir = "asc";
+  }
+  umRenderConsolidatedMaster();
+}
+
+function umGetSortedDistricts(list) {
+  const factor = umSortDir === "asc" ? 1 : -1;
+  return [...list].sort((a, b) => {
+    if (umSortField === "taluka_count") {
+      const ca = umTalukas.filter((t) => cleanVal(t.district_name) === cleanVal(a.district_name)).length;
+      const cb = umTalukas.filter((t) => cleanVal(t.district_name) === cleanVal(b.district_name)).length;
+      return (ca - cb) * factor || cleanVal(a.district_name).localeCompare(cleanVal(b.district_name), "mr");
+    }
+    const va = cleanVal(a[umSortField] || a.district_name);
+    const vb = cleanVal(b[umSortField] || b.district_name);
+    return va.localeCompare(vb, "mr") * factor;
+  });
 }
