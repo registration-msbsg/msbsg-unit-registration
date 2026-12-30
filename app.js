@@ -66,8 +66,7 @@ const GODREJ1_MAP = {
   "-": ".", "_": "'", "=": ".", "+": "द्य",
 
   // QWERTY row
-  "q": "ु", "Q": "फ",
-  "w": "ू", "W": "\u0945",
+  "q": "ु", "w": "ू", "W": "\u0945",
   "e": "म", "E": "म्",
   "r": "त", "R": "त्",
   "t": "ज", "T": "ज्",
@@ -135,6 +134,9 @@ function applyGodrej1Composition(beforeText, insertStr) {
   if (insertStr === "ॉ" && left.endsWith("अ")) return left.slice(0, -1) + "ऑ";
   if (insertStr === "ॉ" && left.endsWith("अ")) return left.slice(0, -1) + "ऑ";
 
+  // 2b. इ + र् (or र् after इ) -> ई
+  if (insertStr === "र्" && left.endsWith("इ")) return left.slice(0, -1) + "ई";
+
   // 3. Reph 'र्' (Z / | / ~): shift 'र्' before the preceding consonant cluster + matras (पि + र् -> र्पि)
   if (insertStr === "र्") {
     const m = left.match(/((?:[\u0915-\u0939\u0958-\u095F]\u094D)*[\u0915-\u0939\u0958-\u095F][\u093E-\u094C\u0955-\u0957]*)$/);
@@ -156,7 +158,7 @@ function applyGodrej1Composition(beforeText, insertStr) {
     return combined.replace(/\uE001((?:[\u0915-\u0939\u0958-\u095F]\u094D)*[\u0915-\u0939\u0958-\u095F])$/, "$1\u093F");
   }
 
-  return combined;
+  return combined.replace(/इर्|र्इ/g, "ई");
 }
 
 // Phonetic Marathi transliteration helper (for "phonetic" mode)
@@ -282,6 +284,20 @@ function phoneticWordToMarathi(word) {
         }
         if (e.key >= "0" && e.key <= "9") return;
 
+        if (e.shiftKey && (e.code === "KeyQ" || e.key === "Q")) {
+          const start = el.selectionStart ?? el.value.length;
+          const end = el.selectionEnd ?? start;
+          const left = el.value.slice(0, start);
+          const right = el.value.slice(end);
+          if (left.endsWith("उ")) {
+            e.preventDefault();
+            const nextLeft = left.slice(0, -1) + "ऊ";
+            el.value = nextLeft + right;
+            try { el.setSelectionRange(nextLeft.length, nextLeft.length); } catch (_) {}
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            return;
+          }
+        }
         const mapped = GODREJ1_MAP[e.key];
         if (mapped === undefined) return;
 
@@ -4544,25 +4560,6 @@ async function umResetUserPassword(userId, username, targetRole) {
 })();
 
 
-
-// === GODREJ1_CLEAN_SHIFT_Q_V9 ===
-(function () {
-  document.addEventListener("keydown", function (e) {
-    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
-    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-    const el = e.target;
-    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
-    if (e.shiftKey && (e.code === "KeyQ" || e.key === "Q")) {
-      if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP && GODREJ1_MAP["Q"] === "फ") return;
-      e.preventDefault();
-      const s = el.selectionStart ?? el.value.length;
-      const end = el.selectionEnd ?? s;
-      el.value = el.value.slice(0, s) + "फ" + el.value.slice(end);
-      try { el.setSelectionRange(s + 1, s + 1); } catch (_) {}
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  }, true);
-})();
 
 // === UM_CONSOLIDATED_MASTER_PATCH ===
 function umRenderConsolidatedMaster() {
