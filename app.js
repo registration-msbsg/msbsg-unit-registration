@@ -106,6 +106,26 @@ const GODREJ1_MAP = {
   "/": "ध्", "?": "घ्"
 };
 
+// === GODREJ1_TYPING_PATCH_V1 ===
+function __msbsgSanitizeGodrej1Insert(left, insertStr) {
+  // Keep independent ऊ intact after matra aa (सा + ऊ -> साऊ, का + ऊ -> काऊ)
+  if (insertStr === "ॉ" && left.endsWith("\u093E")) {
+    return { left, insertStr: "\u090A" };
+  }
+  // If a pending short-i marker precedes र + vowel/matra, keep र as separate consonant (परि, मरि)
+  if (insertStr === "\u093F" && left.endsWith("\u0930")) {
+    return { left: left.replace(/\uE001(?=\u0930$)/, ""), insertStr: "\u093F" };
+  }
+  return { left, insertStr };
+}
+function __msbsgPostFixGodrej1Text(text) {
+  // Undo accidental rakar on र + ि/ी when user meant परि/मरि/परी/मरी via key combo
+  return text
+    .replace(/([\u0915-\u0939])\u094D\u0930([\u093F\u0940])/g, "$1\u0930$2")
+    .replace(/(\u0930)\u094D([\u093F\u0940])/g, "$1$2");
+}
+
+
 function applyGodrej1Composition(beforeText, insertStr) {
   let left = beforeText;
 
@@ -133,7 +153,7 @@ function applyGodrej1Composition(beforeText, insertStr) {
   if (insertStr === "े" && left.endsWith("आ")) return left.slice(0, -1) + "ओ";
   if (insertStr === "ै" && left.endsWith("आ")) return left.slice(0, -1) + "औ";
   if (insertStr === "ॉ" && left.endsWith("अ")) return left.slice(0, -1) + "ऑ";
-  if (insertStr === "ॉ" && left.endsWith("आ")) return left.slice(0, -1) + "ऑ";
+  if (insertStr === "ॉ" && left.endsWith("आ")) return left + "ऊ";
 
   // 3. Reph 'र्' (Z / | / ~): shift 'र्' before the preceding consonant cluster + matras (पि + र् -> र्पि)
   if (insertStr === "र्") {
