@@ -112,7 +112,8 @@ function __msbsgFixRakarMatraOrder(text) {
     .replace(/([\u0915-\u0939\u0958-\u095F])\u093F\u094D\u0930/g, "$1\u094D\u0930\u093F")
     .replace(/([\u0915-\u0939\u0958-\u095F])\uE001\u0930\u094D/g, "$1\u094D\u0930\u093F")
     .replace(/([\u0915-\u0939\u0958-\u095F])\u094D\u0930\uE001/g, "$1\u094D\u0930\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1$2\u093F");
+    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1$2\u093F")
+    .replace(/([\u0915-\u0939\u0958-\u095F]\u094D\u0930)\uE001/g, "$1\u093F");
 }
 
 function applyGodrej1Composition(beforeText, insertStr) {
@@ -163,10 +164,19 @@ function applyGodrej1Composition(beforeText, insertStr) {
   // 4. Short-i ('f'): use an internal marker \uE001 while waiting for the single consonant
   //    so 'ि' attaches ONLY to that immediate consonant (नि in युनिट, लि in लिडर) and never jumps further!
   if (insertStr === "\u093F") {
+    if (/(?:[\u0915-\u0939\u0958-\u095F]\u094D)*[\u0915-\u0939\u0958-\u095F]\u094D\u0930$/.test(left)) {
+      return left + "\u093F";
+    }
     return left + "\uE001";
   }
 
-  const combined = left + insertStr;
+  let combined = left + insertStr;
+  if (insertStr === "\u094D" && left.endsWith("\u093F")) {
+    const baseMatch = left.match(/^([\s\S]*?)([\u0915-\u0939\u0958-\u095F](?:\u094D\u0930)?)\u093F$/);
+    if (baseMatch) {
+      combined = baseMatch[1] + baseMatch[2] + "\u094D";
+    }
+  }
 
   if (!combined.endsWith("\u094D")) {
     return combined.replace(/\uE001((?:[\u0915-\u0939\u0958-\u095F]\u094D)*[\u0915-\u0939\u0958-\u095F])$/, "$1\u093F");
