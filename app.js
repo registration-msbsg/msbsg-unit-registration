@@ -329,9 +329,6 @@ function phoneticWordToMarathi(word) {
           }
           return;
         }
-          e.preventDefault();
-          return;
-        }
         const mapped = GODREJ1_MAP[e.key];
         if (mapped === undefined) return;
 
