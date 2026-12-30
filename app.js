@@ -67,7 +67,7 @@ const GODREJ1_MAP = {
 
   // QWERTY row
   "q": "ु", "Q": "फ",
-  "w": "ू", "W": "ऊ",
+  "w": "ू", "W": "\u0945",
   "e": "म", "E": "म्",
   "r": "त", "R": "त्",
   "t": "ज", "T": "ज्",
@@ -106,33 +106,7 @@ const GODREJ1_MAP = {
   "/": "ध्", "?": "घ्"
 };
 
-// === GODREJ1_TYPING_PATCH_V1 ===
-function __msbsgSanitizeGodrej1Insert(left, insertStr) {
-  // Keep independent ऊ intact after matra aa (सा + ऊ -> साऊ, का + ऊ -> काऊ)
-  if (insertStr === "ॉ" && left.endsWith("\u093E")) {
-    return { left, insertStr: "\u090A" };
-  }
-  // If a pending short-i marker precedes र + vowel/matra, keep र as separate consonant (परि, मरि)
-  if (insertStr === "\u093F" || insertStr === "\u0940") {
-    const cleaned = left.replace(/([\u0915-\u0939])\u094D\u0930$/, "$1\u0930");
-    if (cleaned !== left) left = cleaned;
-  }
-  return { left, insertStr };
-}
-function __msbsgPostFixGodrej1Text(text) { return String(text || "").replace(/([\u0915-\u0939])\u094D\u0930([\u093F\u0940])/g, "$1\u0930$2"); }
-
-
-
-// === GODREJ1_CLEAN_RAKAR_V1 ===
-function __msbsgCleanRakarBeforeMatra(left, insertStr) {
-  if (insertStr === "\u093F" || insertStr === "\u0940") {
-    left = left.replace(/([\u0915-\u0939\u0958-\u095F])\u094D\u0930$/, "$1\u0930");
-  }
-  return left;
-}
-
 function applyGodrej1Composition(beforeText, insertStr) {
-  beforeText = __msbsgCleanRakarBeforeMatra(beforeText, insertStr);
   let left = beforeText;
 
   // 1. 'ा' (k or A) after half-consonant (्) -> strip halant to form full consonant
@@ -4674,7 +4648,7 @@ async function umResetUserPassword(userId, username, targetRole) {
     out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + AE_MATRA);
 
     // 2. Consonant + ा + ऊ (e.g. डाऊ -> डॉ)
-    // kept ा+ऊ intact (साऊ, काऊ)
+    out = out.replace(new RegExp("(" + CONS + ")" + AA_MATRA + OO_VOWEL, "g"), "$1" + AA_MATRA + CANDRA_O);
 
     // 3. Consonant + ॉ + ा -> Consonant + ा + ॉ (canonical order for डॉ, फॉ, हॉ)
     out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA_MATRA, "g"), "$1" + AA_MATRA + CANDRA_O);
@@ -4729,11 +4703,34 @@ async function umResetUserPassword(userId, username, targetRole) {
 
   if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
     if (GODREJ1_MAP["W"] === OO_VOWEL || GODREJ1_MAP["W"] === "ऊ") {
-    GODREJ1_MAP["W"] = "ऊ";
+      delete GODREJ1_MAP["W"];
     }
   }
 
-  function normalizeGodrej1V7(text) { return String(text || ""); }
+  function normalizeGodrej1V7(text) {
+    let out = String(text || "");
+
+    // 1. उ + halant/reph/Shift+Q artifacts -> ऊ
+    out = out.replace(/उर्/g, OO_VOWEL);
+    out = out.replace(/र्उ/g, OO_VOWEL);
+    out = out.replace(new RegExp(U_VOWEL + HALANT, "g"), OO_VOWEL);
+
+    // 2. Shift+W normalization: consonant+ा+ऊ/ॅ -> डॉ, consonant+ऊ/ॅ -> consonant+ॅ
+    out = out.replace(new RegExp("(" + CONS + ")" + AA_MATRA + "(?:" + OO_VOWEL + "|" + CANDRA_E + ")", "g"), "$1" + AA_MATRA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA_MATRA, "g"), "$1" + AA_MATRA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + CANDRA_E);
+
+    // 3. Common vowel cleanups
+    out = out.replace(/अ\u093E/g, "आ");
+    out = out.replace(/अ\u094C/g, "औ");
+    out = out.replace(/अ\u0947/g, "ए");
+    out = out.replace(/अ\u0948/g, "ऐ");
+    out = out.replace(/अ\u0902/g, "अं");
+
+    // 4. Deduplicate halants
+    out = out.replace(/\u094D+/g, HALANT);
+    return out;
+  }
 
   function setValueAndCaret(el, nextVal, caretPos) {
     el.value = nextVal;
@@ -4741,7 +4738,32 @@ async function umResetUserPassword(userId, username, targetRole) {
     try { el.setSelectionRange(pos, pos); } catch (_) {}
   }
 
-  // Shift+Q handled cleanly via GODREJ1_MAP["Q"] = "फ"
+  // Intercept Shift+Q directly after उ so it produces ऊ (instead of legacy W->ऊ)
+  document.addEventListener("keydown", function (e) {
+    if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.readOnly || el.disabled || el.type !== "text") return;
+
+    const isShiftQ = e.key === "Q" || (e.shiftKey && e.code === "KeyQ");
+    if (!isShiftQ) return;
+
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    if (start === end && start > 0 && el.value[start - 1] === U_VOWEL) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (handlingShiftQ || e.repeat) return;
+      handlingShiftQ = true;
+      try {
+        const next = normalizeGodrej1V7(el.value.slice(0, start - 1) + OO_VOWEL + el.value.slice(end));
+        setValueAndCaret(el, next, start);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      } finally {
+        setTimeout(function () { handlingShiftQ = false; }, 0);
+      }
+    }
+  }, true);
 
   function runV7Normalize(e) {
     if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
@@ -4774,8 +4796,8 @@ async function umResetUserPassword(userId, username, targetRole) {
   const HALANT = "\u094D";   // ्
 
   if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
-    GODREJ1_MAP["W"] = "ऊ";
-    GODREJ1_MAP["Q"] = "फ";
+    delete GODREJ1_MAP["W"];
+    delete GODREJ1_MAP["Q"];
   }
 
   function setValueAndCaret(el, nextVal, caretPos) {
@@ -4784,7 +4806,14 @@ async function umResetUserPassword(userId, username, targetRole) {
     try { el.setSelectionRange(pos, pos); } catch (_) {}
   }
 
-  function normalizeV8(text) { return String(text || ""); }
+  function normalizeV8(text) {
+    let out = String(text || "");
+    out = out.replace(new RegExp("(" + CONS + ")" + AA + "(?:" + OO_VOWEL + "|" + CANDRA_E + ")", "g"), "$1" + AA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + CANDRA_O + AA, "g"), "$1" + AA + CANDRA_O);
+    out = out.replace(new RegExp("(" + CONS + ")" + OO_VOWEL, "g"), "$1" + CANDRA_E);
+    out = out.replace(/\u094D+/g, HALANT);
+    return out;
+  }
 
   document.addEventListener("keydown", function (e) {
     if (typeof marathiInputMode === "undefined" || marathiInputMode !== "remington") return;
