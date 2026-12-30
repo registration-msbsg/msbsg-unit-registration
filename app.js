@@ -67,7 +67,7 @@ const GODREJ1_MAP = {
 
   // QWERTY row
   "q": "ु", "Q": "फ",
-  "w": "ू", "W": "\u0945",
+  "w": "ू", "W": "ऊ",
   "e": "म", "E": "म्",
   "r": "त", "R": "त्",
   "t": "ज", "T": "ज्",
@@ -113,8 +113,9 @@ function __msbsgSanitizeGodrej1Insert(left, insertStr) {
     return { left, insertStr: "\u090A" };
   }
   // If a pending short-i marker precedes र + vowel/matra, keep र as separate consonant (परि, मरि)
-  if (insertStr === "\u093F" && left.endsWith("\u0930")) {
-    return { left: left.replace(/\uE001(?=\u0930$)/, ""), insertStr: "\u093F" };
+  if (insertStr === "\u093F" || insertStr === "\u0940") {
+    const cleaned = left.replace(/([\u0915-\u0939])\u094D\u0930$/, "$1\u0930");
+    if (cleaned !== left) left = cleaned;
   }
   return { left, insertStr };
 }
@@ -153,7 +154,7 @@ function applyGodrej1Composition(beforeText, insertStr) {
   if (insertStr === "े" && left.endsWith("आ")) return left.slice(0, -1) + "ओ";
   if (insertStr === "ै" && left.endsWith("आ")) return left.slice(0, -1) + "औ";
   if (insertStr === "ॉ" && left.endsWith("अ")) return left.slice(0, -1) + "ऑ";
-  if (insertStr === "ॉ" && left.endsWith("आ")) return left + "ऊ";
+  if (insertStr === "ॉ" && left.endsWith("आ")) return left.slice(0, -1) + "ऑ";
 
   // 3. Reph 'र्' (Z / | / ~): shift 'र्' before the preceding consonant cluster + matras (पि + र् -> र्पि)
   if (insertStr === "र्") {
@@ -4723,7 +4724,7 @@ async function umResetUserPassword(userId, username, targetRole) {
 
   if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
     if (GODREJ1_MAP["W"] === OO_VOWEL || GODREJ1_MAP["W"] === "ऊ") {
-      delete GODREJ1_MAP["W"];
+    GODREJ1_MAP["W"] = "ऊ";
     }
   }
 
@@ -4816,8 +4817,8 @@ async function umResetUserPassword(userId, username, targetRole) {
   const HALANT = "\u094D";   // ्
 
   if (typeof GODREJ1_MAP === "object" && GODREJ1_MAP) {
-    delete GODREJ1_MAP["W"];
-    delete GODREJ1_MAP["Q"];
+    GODREJ1_MAP["W"] = "ऊ";
+    GODREJ1_MAP["Q"] = "फ";
   }
 
   function setValueAndCaret(el, nextVal, caretPos) {
