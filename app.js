@@ -110,12 +110,17 @@ const GODREJ1_MAP = {
 function __msbsgFixRakarMatraOrder(text) {
   return String(text || "")
     .replace(/([\u0915-\u0939\u0958-\u095F])\u093F\u094D\u0930/g, "$1\u094D\u0930\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\u0940\u094D\u0930/g, "$1\u094D\u0930\u0940")
-    .replace(/\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1\u093F");
+    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001\u0930\u094D/g, "$1\u094D\u0930\u093F")
+    .replace(/([\u0915-\u0939\u0958-\u095F])\u094D\u0930\uE001/g, "$1\u094D\u0930\u093F")
+    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1$2\u093F");
 }
 
 function applyGodrej1Composition(beforeText, insertStr) {
   let left = beforeText;
+  if (insertStr === "\u094D\u0930" || insertStr === "्र") {
+    const m = left.match(/([\u0915-\u0939\u0958-\u095F])\uE001$/);
+    if (m) return left.slice(0, -2) + m[1] + "\u094D\u0930\u093F";
+  }
 
   // 1. 'ा' (k or A) after half-consonant (्) -> strip halant to form full consonant
   //    (श् + ा = श, ख् + ा = ख, ण् + ा = ण, ध् + ा = ध, क्ष् + ा = क्ष, य् + ा = य)
@@ -293,23 +298,26 @@ function phoneticWordToMarathi(word) {
         }
         if (e.key >= "0" && e.key <= "9") return;
 
-        if (e.shiftKey && (e.code === "KeyQ" || e.key === "Q")) {
+        if (e.shiftKey && (e.code === "KeyQ" || e.key === "Q" || e.key === "q")) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
           const start = el.selectionStart ?? el.value.length;
           const end = el.selectionEnd ?? start;
-          const left = el.value.slice(0, start);
+          const rawLeft = el.value.slice(0, start);
           const right = el.value.slice(end);
-          let replacement = null;
-          if (left.endsWith("\u0909")) replacement = "\u090A";      // उ -> ऊ
-          else if (left.endsWith("\u092A")) replacement = "\u092B"; // प -> फ
-          else if (left.endsWith("\u0930")) replacement = "\u0930\u0941"; // र -> रु
-          if (replacement !== null) {
-            e.preventDefault();
-            const nextLeft = left.slice(0, -1) + replacement;
-            el.value = nextLeft + right;
-            try { el.setSelectionRange(nextLeft.length, nextLeft.length); } catch (_) {}
+          const left = rawLeft.replace(/\uE001+$/g, "");
+          let nextLeft = null;
+          if (left.endsWith("\u0909")) nextLeft = left.slice(0, -1) + "\u090A";          // उ -> ऊ
+          else if (left.endsWith("\u092A")) nextLeft = left.slice(0, -1) + "\u092B";     // प -> फ
+          else if (left.endsWith("\u0930")) nextLeft = left.slice(0, -1) + "\u0930\u0941"; // र -> रु
+          if (nextLeft !== null) {
+            el.value = __msbsgFixRakarMatraOrder(nextLeft + right);
+            const caret = Math.min(el.value.length, nextLeft.length);
+            try { el.setSelectionRange(caret, caret); } catch (_) {}
             el.dispatchEvent(new Event("input", { bubbles: true }));
-            return;
           }
+          return;
+        }
           e.preventDefault();
           return;
         }
