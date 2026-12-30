@@ -105,6 +105,15 @@ const GODREJ1_MAP = {
   "/": "ध्", "?": "घ्"
 };
 
+
+// === GODREJ1_RAKAR_MATRA_FIX ===
+function __msbsgFixRakarMatraOrder(text) {
+  return String(text || "")
+    .replace(/([\u0915-\u0939\u0958-\u095F])\u093F\u094D\u0930/g, "$1\u094D\u0930\u093F")
+    .replace(/([\u0915-\u0939\u0958-\u095F])\u0940\u094D\u0930/g, "$1\u094D\u0930\u0940")
+    .replace(/\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1\u093F");
+}
+
 function applyGodrej1Composition(beforeText, insertStr) {
   let left = beforeText;
 
@@ -158,7 +167,7 @@ function applyGodrej1Composition(beforeText, insertStr) {
     return combined.replace(/\uE001((?:[\u0915-\u0939\u0958-\u095F]\u094D)*[\u0915-\u0939\u0958-\u095F])$/, "$1\u093F");
   }
 
-  return combined.replace(/इर्|र्इ/g, "ई");
+  return __msbsgFixRakarMatraOrder(combined.replace(/इर्|र्इ/g, "ई"));
 }
 
 // Phonetic Marathi transliteration helper (for "phonetic" mode)
@@ -278,7 +287,7 @@ function phoneticWordToMarathi(word) {
         // Clean up any dangling \uE001 marker if user presses Space
         if (e.key === " ") {
           if (el.value.includes("\uE001")) {
-            el.value = el.value.replace(/\uE001/g, "\u093F");
+            el.value = __msbsgFixRakarMatraOrder(el.value.replace(/\uE001/g, "\u093F"));
           }
           return;
         }
@@ -289,14 +298,20 @@ function phoneticWordToMarathi(word) {
           const end = el.selectionEnd ?? start;
           const left = el.value.slice(0, start);
           const right = el.value.slice(end);
-          if (left.endsWith("उ")) {
+          let replacement = null;
+          if (left.endsWith("\u0909")) replacement = "\u090A";      // उ -> ऊ
+          else if (left.endsWith("\u092A")) replacement = "\u092B"; // प -> फ
+          else if (left.endsWith("\u0930")) replacement = "\u0930\u0941"; // र -> रु
+          if (replacement !== null) {
             e.preventDefault();
-            const nextLeft = left.slice(0, -1) + "ऊ";
+            const nextLeft = left.slice(0, -1) + replacement;
             el.value = nextLeft + right;
             try { el.setSelectionRange(nextLeft.length, nextLeft.length); } catch (_) {}
             el.dispatchEvent(new Event("input", { bubbles: true }));
             return;
           }
+          e.preventDefault();
+          return;
         }
         const mapped = GODREJ1_MAP[e.key];
         if (mapped === undefined) return;
@@ -347,7 +362,7 @@ function phoneticWordToMarathi(word) {
       const el = e.target;
       if (!el || el.tagName !== "INPUT" || el.readOnly || el.type !== "text") return;
       if (el.value.includes("\uE001")) {
-        el.value = el.value.replace(/\uE001/g, "\u093F");
+        el.value = __msbsgFixRakarMatraOrder(el.value.replace(/\uE001/g, "\u093F"));
       }
       if (marathiInputMode !== "phonetic") return;
       if (SKIP_IDS.has(el.id)) return;
