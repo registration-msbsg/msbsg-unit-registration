@@ -108,12 +108,13 @@ const GODREJ1_MAP = {
 
 // === GODREJ1_RAKAR_MATRA_FIX ===
 function __msbsgFixRakarMatraOrder(text) {
+  const CONS_RE = "[\u0915-\u0939\u0958-\u095F]";
   return String(text || "")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\u093F\u094D\u0930/g, "$1\u094D\u0930\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001\u0930\u094D/g, "$1\u094D\u0930\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\u094D\u0930\uE001/g, "$1\u094D\u0930\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F])\uE001([\u0915-\u0939\u0958-\u095F]\u094D\u0930)/g, "$1$2\u093F")
-    .replace(/([\u0915-\u0939\u0958-\u095F]\u094D\u0930)\uE001/g, "$1\u093F");
+    .replace(new RegExp("(" + CONS_RE + ")\u093F\u094D\u0930", "g"), "$1\u094D\u0930\u093F")
+    .replace(new RegExp("(" + CONS_RE + ")\uE001\u094D\u0930", "g"), "$1\u094D\u0930\u093F")
+    .replace(new RegExp("(" + CONS_RE + ")\uE001\u0930\u094D", "g"), "$1\u094D\u0930\u093F")
+    .replace(new RegExp("(" + CONS_RE + ")\u094D\u0930\uE001", "g"), "$1\u094D\u0930\u093F")
+    .replace(new RegExp("(" + CONS_RE + ")\uE001(" + CONS_RE + "\u094D\u0930)", "g"), "$1$2\u093F");
 }
 
 function applyGodrej1Composition(beforeText, insertStr) {
@@ -341,8 +342,9 @@ function phoneticWordToMarathi(word) {
         const right = el.value.slice(end);
 
         const newLeft = applyGodrej1Composition(left, mapped);
-        el.value = newLeft + right;
-        const newPos = newLeft.length;
+        const fixedFull = __msbsgFixRakarMatraOrder(newLeft + right);
+        el.value = fixedFull;
+        const newPos = Math.min(fixedFull.length, newLeft.length + (fixedFull.length - (newLeft + right).length));
         try {
           el.setSelectionRange(newPos, newPos);
         } catch (_) {}
