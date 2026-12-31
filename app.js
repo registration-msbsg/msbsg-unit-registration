@@ -428,9 +428,39 @@ function phoneticWordToMarathi(word) {
             return out;
           };
 
+          const PREF_KEY = "bsg_phonetic_prefs_v1";
+          const loadPrefs = () => {
+            try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch (_) { return {}; }
+          };
+          const savePref = (rawWord, choice) => {
+            if (!rawWord || !choice || choice === rawWord) return;
+            try {
+              const prefs = loadPrefs();
+              prefs[rawWord.toLowerCase()] = choice;
+              localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+            } catch (_) {}
+          };
+          const dedupList = (arr, rawWord) => {
+            const seen = new Set();
+            const out = [];
+            const prefs = loadPrefs();
+            const preferred = prefs[String(rawWord || "").toLowerCase()];
+            const all = preferred ? [preferred, ...arr] : arr;
+            for (const item of all) {
+              const v = String(item || "").trim();
+              if (!v) continue;
+              const norm = v.normalize("NFC").replace(/\u200D|\u200C/g, "");
+              if (seen.has(norm)) continue;
+              seen.add(norm);
+              out.push(v);
+            }
+            if (rawWord && !out.includes(rawWord)) out.push(rawWord);
+            return out;
+          };
+
           const fetchRemote = async (rawWord) => {
             const key = rawWord.toLowerCase();
-            if (cache.has(key)) return cache.get(key);
+            if (cache.has(key)) return dedupList(cache.get(key), rawWord);
             const fallback = localCandidates(rawWord);
             try {
               const url = `https://inputtools.google.com/request?text=${encodeURIComponent(rawWord)}&itc=mr-t-i0-und&num=8&cp=0&cs=1&ie=utf-8&oe=utf-8`;
@@ -444,8 +474,9 @@ function phoneticWordToMarathi(word) {
               remote.forEach(add);
               fallback.forEach(add);
               if (!merged.includes(rawWord)) merged.push(rawWord);
-              cache.set(key, merged);
-              return merged;
+              const clean = dedupList(merged, rawWord);
+              cache.set(key, clean);
+              return clean;
             } catch (_) {
               cache.set(key, fallback);
               return fallback;
@@ -465,6 +496,7 @@ function phoneticWordToMarathi(word) {
 
           const applyCandidate = (candidate, appendSpace) => {
             if (!state.el) return;
+            savePref(state.rawWord, candidate);
             const el = state.el;
             const inserted = candidate + (appendSpace ? " " : "");
             el.value = el.value.slice(0, state.start) + inserted + el.value.slice(state.end);
@@ -540,13 +572,16 @@ function phoneticWordToMarathi(word) {
             state.index = 0;
             state.page = 0;
             renderBox();
-            fetchRemote(rawWord).then((list) => {
-              if (seq !== state.seq || state.el !== target || state.rawWord !== rawWord) return;
-              state.items = list;
-              state.index = 0;
-              state.page = 0;
-              renderBox();
-            });
+            clearTimeout(state.debounceTimer);
+            state.debounceTimer = setTimeout(() => {
+              fetchRemote(rawWord).then((list) => {
+                if (seq !== state.seq || state.el !== target || state.rawWord !== rawWord) return;
+                state.items = list;
+                state.index = 0;
+                state.page = 0;
+                renderBox();
+              });
+            }, 100);
           }, true);
 
           document.addEventListener("click", (ev) => {
