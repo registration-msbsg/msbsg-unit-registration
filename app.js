@@ -349,24 +349,283 @@ function phoneticWordToMarathi(word) {
         return;
       }
 
-      // MODE 2: PHONETIC TRANSLITERATION
-      if (marathiInputMode === "phonetic" && (e.key === " " || e.key === "Enter")) {
-        const pos = el.selectionStart ?? el.value.length;
-        const left = el.value.slice(0, pos);
-        const match = left.match(/([a-zA-Z.]+)$/);
-        if (match) {
-          const rawWord = match[1];
-          const converted = phoneticWordToMarathi(rawWord);
-          if (converted !== rawWord) {
-            const prefix = left.slice(0, left.length - rawWord.length);
-            const right = el.value.slice(pos);
-            el.value = prefix + converted + right;
-            const newPos = prefix.length + converted.length;
+      // MODE 2: PHONETIC TRANSLITERATION (WITH GOOGLE IME-STYLE POPUP)
+      if (marathiInputMode === "phonetic") {
+        const MARATHI_NUMS = ["१", "२", "३", "४", "५", "६", "७", "८", "९"];
+        const PHONETIC_HINTS = {
+          skauts: ["स्काऊँट्स", "स्काउट्स", "स्काऊटस्"],
+          scout: ["स्काऊट", "स्काउट"],
+          guide: ["गाईड", "गाइड"],
+          amravati: ["अमरावती", "अमरावतीचा"],
+          akola: ["अकोला", "अकोल्याचा"],
+          nagpur: ["नागपूर", "नागपूरचा"],
+          rajura: ["राजुरा"],
+          chandur: ["चांदूर", "चांदूररेल्वे"],
+          maharashtra: ["महाराष्ट्र", "महाराष्ट्रातील"],
+          bharat: ["भारत", "भारतीय"],
+          shri: ["श्री", "श्री."],
+          jilha: ["जिल्हा", "जिल्ह्याचे"],
+          taluka: ["तालुका", "तालुक्याचा"]
+        };
+
+        if (!window.__msbsgPhoneticIme) {
+          const cache = new Map();
+          const state = {
+            seq: 0,
+            el: null,
+            box: null,
+            items: [],
+            index: 0,
+            page: 0,
+            pageSize: 5,
+            start: 0,
+            end: 0,
+            rawWord: "",
+            skipInput: false
+          };
+
+          const esc = (s) =>
+            String(s ?? "").replace(/[&<>"']/g, (c) => ({
+              "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[c]));
+
+          const ensureBox = () => {
+            if (state.box) return state.box;
+            const box = document.createElement("div");
+            box.id = "msbsgPhoneticPopup";
+            box.style.cssText = [
+              "position:fixed", "z-index:99999", "display:none",
+              "min-width:155px", "max-width:260px", "background:#ffffff",
+              "border:1px solid #94a3b8", "border-radius:2px",
+              "box-shadow:0 4px 14px rgba(15,23,42,0.22)",
+              "font-family:inherit", "font-size:14px", "line-height:1.35",
+              "overflow:hidden"
+            ].join(";");
+            document.body.appendChild(box);
+            state.box = box;
+            return box;
+          };
+
+          const hideBox = () => {
+            if (state.box) state.box.style.display = "none";
+            state.el = null;
+            state.items = [];
+            state.index = 0;
+            state.page = 0;
+            state.rawWord = "";
+          };
+
+          const localCandidates = (rawWord) => {
+            const out = [];
+            const add = (v) => { if (v && !out.includes(v)) out.push(v); };
+            const primary = phoneticWordToMarathi(rawWord);
+            add(primary);
+            const lower = rawWord.toLowerCase();
+            if (PHONETIC_HINTS[lower]) PHONETIC_HINTS[lower].forEach(add);
+            if (primary.endsWith("\u093F")) add(primary.slice(0, -1) + "\u0940");
+            if (primary.endsWith("\u0940")) add(primary.slice(0, -1) + "\u093F");
+            add(rawWord);
+            return out;
+          };
+
+          const fetchRemote = async (rawWord) => {
+            const key = rawWord.toLowerCase();
+            if (cache.has(key)) return cache.get(key);
+            const fallback = localCandidates(rawWord);
             try {
-              el.setSelectionRange(newPos, newPos);
-            } catch (_) {}
+              const url = `https://inputtools.google.com/request?text=${encodeURIComponent(rawWord)}&itc=mr-t-i0-und&num=8&cp=0&cs=1&ie=utf-8&oe=utf-8`;
+              const resp = await fetch(url, { mode: "cors" });
+              if (!resp.ok) throw new Error("HTTP " + resp.status);
+              const data = await resp.json();
+              const remote = Array.isArray(data) && data[0] === "SUCCESS" && Array.isArray(data[1]?.[0]?.[1])
+                ? data[1][0][1] : [];
+              const merged = [];
+              const add = (v) => { if (v && !merged.includes(v)) merged.push(v); };
+              remote.forEach(add);
+              fallback.forEach(add);
+              if (!merged.includes(rawWord)) merged.push(rawWord);
+              cache.set(key, merged);
+              return merged;
+            } catch (_) {
+              cache.set(key, fallback);
+              return fallback;
+            }
+          };
+
+          const positionBox = () => {
+            if (!state.box || !state.el) return;
+            const rect = state.el.getBoundingClientRect();
+            const h = Math.min(280, state.box.offsetHeight || 220);
+            const top = (rect.bottom + h + 6 < window.innerHeight)
+              ? rect.bottom + 3 : Math.max(6, rect.top - h - 3);
+            const left = Math.max(6, Math.min(window.innerWidth - 220, rect.left + 6));
+            state.box.style.top = `${Math.round(top)}px`;
+            state.box.style.left = `${Math.round(left)}px`;
+          };
+
+          const applyCandidate = (candidate, appendSpace) => {
+            if (!state.el) return;
+            const el = state.el;
+            const inserted = candidate + (appendSpace ? " " : "");
+            el.value = el.value.slice(0, state.start) + inserted + el.value.slice(state.end);
+            const caret = state.start + inserted.length;
+            try { el.setSelectionRange(caret, caret); } catch (_) {}
+            state.skipInput = true;
             el.dispatchEvent(new Event("input", { bubbles: true }));
+            hideBox();
+          };
+
+          const renderBox = () => {
+            const box = ensureBox();
+            if (!state.el || !state.items.length) return hideBox();
+            const totalPages = Math.max(1, Math.ceil(state.items.length / state.pageSize));
+            state.page = Math.max(0, Math.min(state.page, totalPages - 1));
+            const sIdx = state.page * state.pageSize;
+            const slice = state.items.slice(sIdx, sIdx + state.pageSize);
+            if (state.index < sIdx || state.index >= sIdx + slice.length) state.index = sIdx;
+
+            const rows = slice.map((item, i) => {
+              const gIdx = sIdx + i;
+              const active = gIdx === state.index;
+              const num = MARATHI_NUMS[i] || String(i + 1);
+              return `<div data-idx="${gIdx}" style="display:flex;gap:6px;align-items:center;padding:4px 8px;cursor:pointer;background:${active ? "#e2e8f0" : "#ffffff"};color:#0f172a;font-weight:${active ? "600" : "400"};"><span style="color:#64748b;font-size:12px;min-width:18px;">${num}.</span><span>${esc(item)}</span></div>`;
+            }).join("");
+
+            const pager = totalPages > 1
+              ? `<div style="display:flex;border-top:1px solid #e2e8f0;background:#f8fafc;"><button type="button" data-p="prev" style="flex:1;border:none;background:transparent;cursor:pointer;padding:2px 0;font-size:11px;color:#334155;">▲</button><button type="button" data-p="next" style="flex:1;border:none;border-left:1px solid #e2e8f0;background:transparent;cursor:pointer;padding:2px 0;font-size:11px;color:#334155;">▼</button></div>`
+              : "";
+
+            box.innerHTML =
+              `<div style="padding:4px 8px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#1e293b;font-weight:600;">${esc(state.rawWord)}</div>` +
+              rows + pager;
+
+            box.querySelectorAll("[data-idx]").forEach((row) => {
+              row.addEventListener("mousedown", (ev) => {
+                ev.preventDefault();
+                const idx = Number(row.getAttribute("data-idx"));
+                if (!Number.isNaN(idx) && state.items[idx]) applyCandidate(state.items[idx], false);
+              });
+            });
+            box.querySelectorAll("[data-p]").forEach((btn) => {
+              btn.addEventListener("mousedown", (ev) => {
+                ev.preventDefault();
+                state.page = btn.getAttribute("data-p") === "prev"
+                  ? (state.page - 1 + totalPages) % totalPages
+                  : (state.page + 1) % totalPages;
+                state.index = state.page * state.pageSize;
+                renderBox();
+              });
+            });
+
+            box.style.display = "block";
+            positionBox();
+          };
+
+          document.addEventListener("input", (ev) => {
+            if (state.skipInput) { state.skipInput = false; return; }
+            const target = ev.target;
+            if (marathiInputMode !== "phonetic") return hideBox();
+            if (!target || target.tagName !== "INPUT" || target.readOnly || target.disabled || target.type !== "text") return;
+            const pos = target.selectionStart ?? target.value.length;
+            const left = target.value.slice(0, pos);
+            const m = left.match(/([a-zA-Z.]+)$/);
+            if (!m || m[1].length < 2) return hideBox();
+            const rawWord = m[1];
+            const seq = ++state.seq;
+            state.el = target;
+            state.start = pos - rawWord.length;
+            state.end = pos;
+            state.rawWord = rawWord;
+            state.items = localCandidates(rawWord);
+            state.index = 0;
+            state.page = 0;
+            renderBox();
+            fetchRemote(rawWord).then((list) => {
+              if (seq !== state.seq || state.el !== target || state.rawWord !== rawWord) return;
+              state.items = list;
+              state.index = 0;
+              state.page = 0;
+              renderBox();
+            });
+          }, true);
+
+          document.addEventListener("click", (ev) => {
+            if (state.box && !state.box.contains(ev.target) && ev.target !== state.el) hideBox();
+          });
+
+          window.__msbsgPhoneticIme = { state, hideBox, applyCandidate, renderBox };
+        }
+
+        const ime = window.__msbsgPhoneticIme;
+        const st = ime.state;
+        const isOpen = st.box && st.box.style.display !== "none" && st.items.length > 0 && st.el === el;
+
+        if (isOpen) {
+          const totalPages = Math.max(1, Math.ceil(st.items.length / st.pageSize));
+          const sIdx = st.page * st.pageSize;
+          if (e.key === "ArrowDown") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            st.index = (st.index + 1) % st.items.length;
+            st.page = Math.floor(st.index / st.pageSize);
+            ime.renderBox(); return;
           }
+          if (e.key === "ArrowUp") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            st.index = (st.index - 1 + st.items.length) % st.items.length;
+            st.page = Math.floor(st.index / st.pageSize);
+            ime.renderBox(); return;
+          }
+          if (e.key === " ") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            ime.applyCandidate(st.items[st.index] || st.items[0], true); return;
+          }
+          if (e.key === "Enter" || e.key === "Tab") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            ime.applyCandidate(st.items[st.index] || st.items[0], false); return;
+          }
+          if (e.key === "Escape") {
+            e.preventDefault(); e.stopImmediatePropagation();
+            ime.hideBox(); return;
+          }
+          if (/^[1-9]$/.test(e.key)) {
+            const lIdx = Number(e.key) - 1;
+            const gIdx = sIdx + lIdx;
+            if (lIdx < st.pageSize && st.items[gIdx]) {
+              e.preventDefault(); e.stopImmediatePropagation();
+              ime.applyCandidate(st.items[gIdx], false); return;
+            }
+          }
+          if (e.key === "PageDown") {
+            e.preventDefault();
+            st.page = (st.page + 1) % totalPages;
+            st.index = st.page * st.pageSize;
+            ime.renderBox(); return;
+          }
+          if (e.key === "PageUp") {
+            e.preventDefault();
+            st.page = (st.page - 1 + totalPages) % totalPages;
+            st.index = st.page * st.pageSize;
+            ime.renderBox(); return;
+          }
+        }
+
+        if (e.key === " " || e.key === "Enter") {
+          const pos = el.selectionStart ?? el.value.length;
+          const left = el.value.slice(0, pos);
+          const match = left.match(/([a-zA-Z.]+)$/);
+          if (match) {
+            const rawWord = match[1];
+            const converted = phoneticWordToMarathi(rawWord);
+            if (converted !== rawWord) {
+              const prefix = left.slice(0, left.length - rawWord.length);
+              const right = el.value.slice(pos);
+              el.value = prefix + converted + right;
+              const newPos = prefix.length + converted.length;
+              try { el.setSelectionRange(newPos, newPos); } catch (_) {}
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+          }
+          ime.hideBox();
         }
       }
     },
