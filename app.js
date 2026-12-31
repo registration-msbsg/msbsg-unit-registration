@@ -875,6 +875,22 @@ async function signInUser() {
     return;
   }
 
+  // === LOGIN_COOLDOWN_V1 ===
+  const GUARD_KEY = "bsg_login_guard_v1";
+  const MAX_FAILS = 5;
+  const LOCK_MS = 60 * 1000;
+  let guard = { fails: 0, lockedUntil: 0 };
+  try {
+    guard = JSON.parse(localStorage.getItem(GUARD_KEY) || '{"fails":0,"lockedUntil":0}') || guard;
+  } catch (_) {}
+  const nowTs = Date.now();
+  if (guard.lockedUntil && nowTs < guard.lockedUntil) {
+    const secsLeft = Math.ceil((guard.lockedUntil - nowTs) / 1000);
+    statusEl.style.color = "#b91c1c";
+    statusEl.textContent = `अनेक चुकीचे प्रयत्न झाले आहेत. कृपया ${secsLeft} सेकंदांनंतर पुन्हा प्रयत्न करा.`;
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = "लॉगिन होत आहे... कृपया प्रतीक्षा करा";
   statusEl.style.color = "#1e40af";
@@ -888,8 +904,21 @@ async function signInUser() {
     });
 
     if (authErr || !authData?.user) {
+      const nextFails = (Number(guard.fails) || 0) + 1;
+      const nextLock = nextFails >= MAX_FAILS ? Date.now() + LOCK_MS : 0;
+      try {
+        localStorage.setItem(GUARD_KEY, JSON.stringify({
+          fails: nextLock ? 0 : nextFails,
+          lockedUntil: nextLock
+        }));
+      } catch (_) {}
+      if (nextLock) {
+        throw new Error("सलग ५ वेळा लॉगिन अयशस्वी झाले. कृपया ६० सेकंदांनंतर पुन्हा प्रयत्न करा.");
+      }
       throw new Error(authErr?.message || "लॉगिन अयशस्वी झाले. युजरनेम किंवा पासवर्ड तपासा.");
     }
+
+    try { localStorage.removeItem(GUARD_KEY); } catch (_) {}
 
     const { data: profile, error: profErr } = await sb
       .from("user_profiles")
