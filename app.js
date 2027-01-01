@@ -2894,7 +2894,7 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
 }
 
 
-// === DESKTOP_STAT_EXPORT_STYLE_V6 ===
+// === DESKTOP_STAT_EXPORT_STYLE_V7 ===
 function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
   const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
@@ -3008,7 +3008,19 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   };
 }
 
-function patchXlsxPrintXml(u8, orientation) {
+async function rawStreamTransform(bytes, format) {
+  if (typeof DecompressionStream === "undefined" || typeof CompressionStream === "undefined") {
+    return null;
+  }
+  const stream = format === "inflate" ? new DecompressionStream("deflate-raw") : new CompressionStream("deflate-raw");
+  const writer = stream.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  const buf = await new Response(stream.readable).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+async function patchXlsxPrintXml(u8, orientation) {
   const dec = new TextDecoder("utf-8");
   const enc = new TextEncoder();
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -3016,7 +3028,10 @@ function patchXlsxPrintXml(u8, orientation) {
 
   let eocd = -1;
   for (let i = view.length - 22; i >= Math.max(0, view.length - 65557); i--) {
-    if (view[i] === 0x50 && view[i+1] === 0x4b && view[i+2] === 0x05 && view[i+3] === 0x06) { eocd = i; break; }
+    if (view[i] === 0x50 && view[i + 1] === 0x4b && view[i + 2] === 0x05 && view[i + 3] === 0x06) {
+      eocd = i;
+      break;
+    }
   }
   if (eocd < 0) return u8;
 
@@ -3040,22 +3055,28 @@ function patchXlsxPrintXml(u8, orientation) {
     const lNameLen = dv.getUint16(localOffset + 26, true);
     const lExtraLen = dv.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
-    const data = view.slice(dataStart, dataStart + compSize);
+    const compData = view.slice(dataStart, dataStart + compSize);
 
-    entries.push({ name, method, crc, compSize, uncompSize, data });
+    let uncompData = compData;
+    if (method === 8) {
+      const inflated = await rawStreamTransform(compData, "inflate");
+      if (!inflated) return u8;
+      uncompData = inflated;
+    } else if (method !== 0) {
+      return u8;
+    }
+
+    entries.push({ name, data: uncompData, crc });
     ptr += 46 + nameLen + extraLen + commentLen;
   }
 
   const target = entries.find((e) => e.name === "xl/worksheets/sheet1.xml");
-  if (!target || target.method !== 0) return u8;
+  if (!target) return u8;
 
   let xml = dec.decode(target.data);
-  const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToHeight="0" fitToWidth="1"/>`;
-  if (/<pageSetup\b[^>]*\/>/.test(xml)) {
-    xml = xml.replace(/<pageSetup\b[^>]*\/>/, pageSetupTag);
-  } else if (/<pageMargins\b[^>]*\/>/.test(xml)) {
-    xml = xml.replace(/<pageMargins\b[^>]*\/>/, (m) => m + pageSetupTag);
-  }
+  const marginsTag = `<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>`;
+  const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToHeight="0" fitToWidth="1" use="1"/>`;
+
   if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(xml)) {
     xml = xml.replace(/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/, '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
   } else if (/<sheetPr\b[^>]*\/>/.test(xml)) {
@@ -3064,7 +3085,18 @@ function patchXlsxPrintXml(u8, orientation) {
     xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
   }
 
-  const newData = enc.encode(xml);
+  if (/<pageMargins\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<pageMargins\b[^>]*\/>/, marginsTag);
+  } else {
+    xml = xml.replace(/<\/worksheet>/, marginsTag + "</worksheet>");
+  }
+
+  if (/<pageSetup\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<pageSetup\b[^>]*\/>/, pageSetupTag);
+  } else {
+    xml = xml.replace(marginsTag, marginsTag + pageSetupTag);
+  }
+
   const crcTable = (() => {
     const t = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -3079,44 +3111,54 @@ function patchXlsxPrintXml(u8, orientation) {
     for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
   };
-  target.data = newData;
-  target.crc = crc32(newData);
-  target.compSize = newData.length;
-  target.uncompSize = newData.length;
+
+  const newXmlBytes = enc.encode(xml);
+  target.data = newXmlBytes;
+  target.crc = crc32(newXmlBytes);
 
   const parts = [];
-  let offset = 0;
   const cdParts = [];
+  let offset = 0;
+
   for (const e of entries) {
     const nb = enc.encode(e.name);
+    let method = 0;
+    let payload = e.data;
+    const deflated = await rawStreamTransform(e.data, "deflate");
+    if (deflated && deflated.length < e.data.length) {
+      method = 8;
+      payload = deflated;
+    }
+
     const lh = new Uint8Array(30 + nb.length);
     const ldv = new DataView(lh.buffer);
     ldv.setUint32(0, 0x04034b50, true);
     ldv.setUint16(4, 20, true);
-    ldv.setUint16(8, 0, true);
+    ldv.setUint16(8, method, true);
     ldv.setUint32(14, e.crc, true);
-    ldv.setUint32(18, e.compSize, true);
-    ldv.setUint32(22, e.uncompSize, true);
+    ldv.setUint32(18, payload.length, true);
+    ldv.setUint32(22, e.data.length, true);
     ldv.setUint16(26, nb.length, true);
     lh.set(nb, 30);
-    parts.push(lh, e.data);
+    parts.push(lh, payload);
 
     const ch = new Uint8Array(46 + nb.length);
     const cdv = new DataView(ch.buffer);
     cdv.setUint32(0, 0x02014b50, true);
     cdv.setUint16(4, 20, true);
     cdv.setUint16(6, 20, true);
-    cdv.setUint16(10, 0, true);
+    cdv.setUint16(10, method, true);
     cdv.setUint32(16, e.crc, true);
-    cdv.setUint32(20, e.compSize, true);
-    cdv.setUint32(24, e.uncompSize, true);
+    cdv.setUint32(20, payload.length, true);
+    cdv.setUint32(24, e.data.length, true);
     cdv.setUint16(28, nb.length, true);
     cdv.setUint32(42, offset, true);
     ch.set(nb, 46);
     cdParts.push(ch);
 
-    offset += lh.length + e.data.length;
+    offset += lh.length + payload.length;
   }
+
   const cdSize = cdParts.reduce((s, a) => s + a.length, 0);
   const eocdOut = new Uint8Array(22);
   const edv = new DataView(eocdOut.buffer);
@@ -3126,8 +3168,7 @@ function patchXlsxPrintXml(u8, orientation) {
   edv.setUint32(12, cdSize, true);
   edv.setUint32(16, offset, true);
 
-  const totalLen = offset + cdSize + 22;
-  const out = new Uint8Array(totalLen);
+  const out = new Uint8Array(offset + cdSize + 22);
   let pos = 0;
   for (const a of parts) { out.set(a, pos); pos += a.length; }
   for (const a of cdParts) { out.set(a, pos); pos += a.length; }
