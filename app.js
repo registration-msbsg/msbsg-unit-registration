@@ -2894,7 +2894,7 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
 }
 
 
-// === DESKTOP_STAT_EXPORT_STYLE_V7 ===
+// === DESKTOP_STAT_EXPORT_STYLE_V8 ===
 function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
   const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
@@ -3020,6 +3020,41 @@ async function rawStreamTransform(bytes, format) {
   return new Uint8Array(buf);
 }
 
+function injectWorksheetPrintXml(xml, orientation) {
+  const marginsTag = `<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>`;
+  const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToWidth="1" fitToHeight="0"/>`;
+
+  if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(xml)) {
+    xml = xml.replace(/<sheetPr\b([^>]*)>[\s\S]*?<\/sheetPr>/, (_, attrs) => {
+      if (/<pageSetUpPr\b/.test(_)) {
+        return _.replace(/<pageSetUpPr\b[^>]*\/?>/, '<pageSetUpPr fitToPage="1"/>');
+      }
+      return `<sheetPr${attrs}><pageSetUpPr fitToPage="1"/></sheetPr>`;
+    });
+  } else if (/<sheetPr\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
+  } else {
+    xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  }
+
+  if (/<pageMargins\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<pageMargins\b[^>]*\/>/, marginsTag);
+  } else if (/<headerFooter\b/.test(xml)) {
+    xml = xml.replace(/<headerFooter\b/, marginsTag + "<headerFooter");
+  } else {
+    xml = xml.replace(/<\/worksheet>/, marginsTag + "</worksheet>");
+  }
+
+  xml = xml.replace(/<pageSetup\b[^>]*\/>/g, "");
+  if (/<headerFooter\b/.test(xml)) {
+    xml = xml.replace(/<headerFooter\b/, pageSetupTag + "<headerFooter");
+  } else {
+    xml = xml.replace(/<\/worksheet>/, pageSetupTag + "</worksheet>");
+  }
+
+  return xml;
+}
+
 async function patchXlsxPrintXml(u8, orientation) {
   const dec = new TextDecoder("utf-8");
   const enc = new TextEncoder();
@@ -3070,33 +3105,6 @@ async function patchXlsxPrintXml(u8, orientation) {
     ptr += 46 + nameLen + extraLen + commentLen;
   }
 
-  const target = entries.find((e) => e.name === "xl/worksheets/sheet1.xml");
-  if (!target) return u8;
-
-  let xml = dec.decode(target.data);
-  const marginsTag = `<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>`;
-  const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToHeight="0" fitToWidth="1" use="1"/>`;
-
-  if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(xml)) {
-    xml = xml.replace(/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/, '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-  } else if (/<sheetPr\b[^>]*\/>/.test(xml)) {
-    xml = xml.replace(/<sheetPr\b[^>]*\/>/, '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-  } else {
-    xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-  }
-
-  if (/<pageMargins\b[^>]*\/>/.test(xml)) {
-    xml = xml.replace(/<pageMargins\b[^>]*\/>/, marginsTag);
-  } else {
-    xml = xml.replace(/<\/worksheet>/, marginsTag + "</worksheet>");
-  }
-
-  if (/<pageSetup\b[^>]*\/>/.test(xml)) {
-    xml = xml.replace(/<pageSetup\b[^>]*\/>/, pageSetupTag);
-  } else {
-    xml = xml.replace(marginsTag, marginsTag + pageSetupTag);
-  }
-
   const crcTable = (() => {
     const t = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -3112,9 +3120,17 @@ async function patchXlsxPrintXml(u8, orientation) {
     return (c ^ 0xffffffff) >>> 0;
   };
 
-  const newXmlBytes = enc.encode(xml);
-  target.data = newXmlBytes;
-  target.crc = crc32(newXmlBytes);
+  let patchedAny = false;
+  for (const e of entries) {
+    if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(e.name)) {
+      const updated = injectWorksheetPrintXml(dec.decode(e.data), orientation);
+      const bytes = enc.encode(updated);
+      e.data = bytes;
+      e.crc = crc32(bytes);
+      patchedAny = true;
+    }
+  }
+  if (!patchedAny) return u8;
 
   const parts = [];
   const cdParts = [];
