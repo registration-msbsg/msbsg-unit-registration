@@ -3070,6 +3070,23 @@ function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
   const ws = wb.Sheets[sheetName];
   if (merges.length) ws["!merges"] = merges;
   applyDesktopStatExportStyle(wb, sheetName, merges);
+  if (sheetName === "Format 1" || sheetName === "Format 2" || sheetName === "Format 3") {
+    const orient = sheetName === "Format 3" ? "portrait" : "landscape";
+    const raw = XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true });
+    patchXlsxPrintXml(new Uint8Array(raw), orient).then((res) => {
+      const patched = res && res.bytes ? res.bytes : raw;
+      const blob = new Blob([patched], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    });
+    return;
+  }
   XLSX.writeFile(wb, filename);
 }
 
