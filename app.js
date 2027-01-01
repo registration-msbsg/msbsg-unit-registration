@@ -2894,7 +2894,7 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
 }
 
 
-// === DESKTOP_STAT_EXPORT_STYLE_V8 ===
+// === DESKTOP_STAT_EXPORT_STYLE_V9 ===
 function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
   const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
@@ -3014,8 +3014,8 @@ async function rawStreamTransform(bytes, format) {
   }
   const stream = format === "inflate" ? new DecompressionStream("deflate-raw") : new CompressionStream("deflate-raw");
   const writer = stream.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
+  await writer.write(bytes);
+  await writer.close();
   const buf = await new Response(stream.readable).arrayBuffer();
   return new Uint8Array(buf);
 }
@@ -3024,12 +3024,14 @@ function injectWorksheetPrintXml(xml, orientation) {
   const marginsTag = `<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>`;
   const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToWidth="1" fitToHeight="0"/>`;
 
+  // Ensure fitToPage="1" inside <sheetPr>
   if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(xml)) {
-    xml = xml.replace(/<sheetPr\b([^>]*)>[\s\S]*?<\/sheetPr>/, (_, attrs) => {
-      if (/<pageSetUpPr\b/.test(_)) {
-        return _.replace(/<pageSetUpPr\b[^>]*\/?>/, '<pageSetUpPr fitToPage="1"/>');
+    xml = xml.replace(/<sheetPr\b([^>]*)>([\s\S]*?)<\/sheetPr>/, (_, attrs, inner) => {
+      if (/<pageSetUpPr\b/.test(inner)) {
+        const nextInner = inner.replace(/<pageSetUpPr\b[^>]*\/?>/, '<pageSetUpPr fitToPage="1"/>');
+        return `<sheetPr${attrs}>${nextInner}</sheetPr>`;
       }
-      return `<sheetPr${attrs}><pageSetUpPr fitToPage="1"/></sheetPr>`;
+      return `<sheetPr${attrs}>${inner}<pageSetUpPr fitToPage="1"/></sheetPr>`;
     });
   } else if (/<sheetPr\b[^>]*\/>/.test(xml)) {
     xml = xml.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
@@ -3037,6 +3039,7 @@ function injectWorksheetPrintXml(xml, orientation) {
     xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
   }
 
+  // Replace or insert <pageMargins>
   if (/<pageMargins\b[^>]*\/>/.test(xml)) {
     xml = xml.replace(/<pageMargins\b[^>]*\/>/, marginsTag);
   } else if (/<headerFooter\b/.test(xml)) {
@@ -3045,8 +3048,11 @@ function injectWorksheetPrintXml(xml, orientation) {
     xml = xml.replace(/<\/worksheet>/, marginsTag + "</worksheet>");
   }
 
+  // Replace or insert <pageSetup> right after <pageMargins>
   xml = xml.replace(/<pageSetup\b[^>]*\/>/g, "");
-  if (/<headerFooter\b/.test(xml)) {
+  if (xml.includes(marginsTag)) {
+    xml = xml.replace(marginsTag, marginsTag + pageSetupTag);
+  } else if (/<headerFooter\b/.test(xml)) {
     xml = xml.replace(/<headerFooter\b/, pageSetupTag + "<headerFooter");
   } else {
     xml = xml.replace(/<\/worksheet>/, pageSetupTag + "</worksheet>");
@@ -3068,7 +3074,7 @@ async function patchXlsxPrintXml(u8, orientation) {
       break;
     }
   }
-  if (eocd < 0) return u8;
+  if (eocd < 0) return { bytes: u8, patched: false };
 
   const cdCount = dv.getUint16(eocd + 10, true);
   const cdOffset = dv.getUint32(eocd + 16, true);
@@ -3080,7 +3086,6 @@ async function patchXlsxPrintXml(u8, orientation) {
     const method = dv.getUint16(ptr + 10, true);
     const crc = dv.getUint32(ptr + 16, true);
     const compSize = dv.getUint32(ptr + 20, true);
-    const uncompSize = dv.getUint32(ptr + 24, true);
     const nameLen = dv.getUint16(ptr + 28, true);
     const extraLen = dv.getUint16(ptr + 30, true);
     const commentLen = dv.getUint16(ptr + 32, true);
@@ -3095,10 +3100,10 @@ async function patchXlsxPrintXml(u8, orientation) {
     let uncompData = compData;
     if (method === 8) {
       const inflated = await rawStreamTransform(compData, "inflate");
-      if (!inflated) return u8;
+      if (!inflated) return { bytes: u8, patched: false };
       uncompData = inflated;
     } else if (method !== 0) {
-      return u8;
+      return { bytes: u8, patched: false };
     }
 
     entries.push({ name, data: uncompData, crc });
@@ -3130,7 +3135,7 @@ async function patchXlsxPrintXml(u8, orientation) {
       patchedAny = true;
     }
   }
-  if (!patchedAny) return u8;
+  if (!patchedAny) return { bytes: u8, patched: false };
 
   const parts = [];
   const cdParts = [];
@@ -3189,7 +3194,7 @@ async function patchXlsxPrintXml(u8, orientation) {
   for (const a of parts) { out.set(a, pos); pos += a.length; }
   for (const a of cdParts) { out.set(a, pos); pos += a.length; }
   out.set(eocdOut, pos);
-  return out;
+  return { bytes: out, patched: true };
 }
 
 function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
