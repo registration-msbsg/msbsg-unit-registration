@@ -2894,7 +2894,7 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
 }
 
 
-// === DESKTOP_STAT_EXPORT_STYLE_V5 ===
+// === DESKTOP_STAT_EXPORT_STYLE_V6 ===
 function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
   const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
@@ -2999,12 +2999,140 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
 
   ws["!freeze"] = isFmt1 ? { xSplit: 0, ySplit: 5 } : (isFmt2 ? { xSplit: 3, ySplit: 6 } : { xSplit: 0, ySplit: 4 });
   ws["!margins"] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
+  ws["!sheetPr"] = { pageSetUpPr: { fitToPage: true } };
   ws["!pageSetup"] = {
     orientation: isFmt1 || isFmt2 ? "landscape" : "portrait",
     paperSize: 5,
     fitToWidth: 1,
     fitToHeight: 0,
   };
+}
+
+function patchXlsxPrintXml(u8, orientation) {
+  const dec = new TextDecoder("utf-8");
+  const enc = new TextEncoder();
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const view = new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength);
+
+  let eocd = -1;
+  for (let i = view.length - 22; i >= Math.max(0, view.length - 65557); i--) {
+    if (view[i] === 0x50 && view[i+1] === 0x4b && view[i+2] === 0x05 && view[i+3] === 0x06) { eocd = i; break; }
+  }
+  if (eocd < 0) return u8;
+
+  const cdCount = dv.getUint16(eocd + 10, true);
+  const cdOffset = dv.getUint32(eocd + 16, true);
+  const entries = [];
+  let ptr = cdOffset;
+
+  for (let i = 0; i < cdCount; i++) {
+    if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = dv.getUint16(ptr + 10, true);
+    const crc = dv.getUint32(ptr + 16, true);
+    const compSize = dv.getUint32(ptr + 20, true);
+    const uncompSize = dv.getUint32(ptr + 24, true);
+    const nameLen = dv.getUint16(ptr + 28, true);
+    const extraLen = dv.getUint16(ptr + 30, true);
+    const commentLen = dv.getUint16(ptr + 32, true);
+    const localOffset = dv.getUint32(ptr + 42, true);
+    const name = dec.decode(view.subarray(ptr + 46, ptr + 46 + nameLen));
+
+    const lNameLen = dv.getUint16(localOffset + 26, true);
+    const lExtraLen = dv.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    const data = view.slice(dataStart, dataStart + compSize);
+
+    entries.push({ name, method, crc, compSize, uncompSize, data });
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+
+  const target = entries.find((e) => e.name === "xl/worksheets/sheet1.xml");
+  if (!target || target.method !== 0) return u8;
+
+  let xml = dec.decode(target.data);
+  const pageSetupTag = `<pageSetup paperSize="5" orientation="${orientation}" fitToHeight="0" fitToWidth="1"/>`;
+  if (/<pageSetup\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<pageSetup\b[^>]*\/>/, pageSetupTag);
+  } else if (/<pageMargins\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<pageMargins\b[^>]*\/>/, (m) => m + pageSetupTag);
+  }
+  if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(xml)) {
+    xml = xml.replace(/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/, '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  } else if (/<sheetPr\b[^>]*\/>/.test(xml)) {
+    xml = xml.replace(/<sheetPr\b[^>]*\/>/, '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  } else {
+    xml = xml.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  }
+
+  const newData = enc.encode(xml);
+  const crcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  target.data = newData;
+  target.crc = crc32(newData);
+  target.compSize = newData.length;
+  target.uncompSize = newData.length;
+
+  const parts = [];
+  let offset = 0;
+  const cdParts = [];
+  for (const e of entries) {
+    const nb = enc.encode(e.name);
+    const lh = new Uint8Array(30 + nb.length);
+    const ldv = new DataView(lh.buffer);
+    ldv.setUint32(0, 0x04034b50, true);
+    ldv.setUint16(4, 20, true);
+    ldv.setUint16(8, 0, true);
+    ldv.setUint32(14, e.crc, true);
+    ldv.setUint32(18, e.compSize, true);
+    ldv.setUint32(22, e.uncompSize, true);
+    ldv.setUint16(26, nb.length, true);
+    lh.set(nb, 30);
+    parts.push(lh, e.data);
+
+    const ch = new Uint8Array(46 + nb.length);
+    const cdv = new DataView(ch.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(10, 0, true);
+    cdv.setUint32(16, e.crc, true);
+    cdv.setUint32(20, e.compSize, true);
+    cdv.setUint32(24, e.uncompSize, true);
+    cdv.setUint16(28, nb.length, true);
+    cdv.setUint32(42, offset, true);
+    ch.set(nb, 46);
+    cdParts.push(ch);
+
+    offset += lh.length + e.data.length;
+  }
+  const cdSize = cdParts.reduce((s, a) => s + a.length, 0);
+  const eocdOut = new Uint8Array(22);
+  const edv = new DataView(eocdOut.buffer);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(8, entries.length, true);
+  edv.setUint16(10, entries.length, true);
+  edv.setUint32(12, cdSize, true);
+  edv.setUint32(16, offset, true);
+
+  const totalLen = offset + cdSize + 22;
+  const out = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const a of parts) { out.set(a, pos); pos += a.length; }
+  for (const a of cdParts) { out.set(a, pos); pos += a.length; }
+  out.set(eocdOut, pos);
+  return out;
 }
 
 function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
