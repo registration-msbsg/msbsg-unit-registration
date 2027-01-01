@@ -5089,3 +5089,77 @@ function umGetSortedDistricts(list) {
     return va.localeCompare(vb, "mr") * factor;
   });
 }
+
+
+// === DESKTOP_REPORT_THEME_OBSERVER_V1 ===
+(function attachDesktopReportTheme() {
+  if (window.__msbsgDesktopReportTheme) return;
+
+  const detectFormat = (table, hostText) => {
+    const colCount = table.rows[0]?.cells?.length || 0;
+    if (hostText.includes("तालुकानिहाय") || colCount >= 40) return "2";
+    if (hostText.includes("शाळांची यादी") || colCount === 12) return "3";
+    return "1";
+  };
+
+  const enhanceTable = (table) => {
+    if (!table || table.dataset.msbsgStyled === "1") return;
+    const host = table.closest("[id*='report'], [id*='Report'], [class*='report'], [class*='Report'], main, section") || table.parentElement;
+    if (!host) return;
+    const hostText = (host.textContent || "").slice(0, 400);
+    const fmt = detectFormat(table, hostText);
+
+    table.classList.add("msbsg-report-table", `is-format-${fmt}`);
+    table.dataset.msbsgStyled = "1";
+
+    const lastRow = table.tBodies?.[0]?.rows?.[table.tBodies[0].rows.length - 1];
+    if (lastRow && /एकूण|शाळा/.test(lastRow.textContent || "")) {
+      lastRow.classList.add("row-total");
+    }
+
+    if (table.parentElement?.classList.contains("msbsg-report-sheet")) return;
+
+    const sheet = document.createElement("div");
+    sheet.className = "msbsg-report-sheet";
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "msbsg-report-toolbar";
+    const printBtn = document.createElement("button");
+    printBtn.type = "button";
+    printBtn.className = "msbsg-report-print-btn";
+    printBtn.textContent = "🖨️ Print / Save PDF";
+    printBtn.addEventListener("click", () => window.print());
+    toolbar.appendChild(printBtn);
+
+    const banner = document.createElement("div");
+    banner.className = "msbsg-report-banner";
+    banner.innerHTML =
+      `<div class="msbsg-report-org">अमरावती भारत स्काऊटस् आणि गाईडस् जिल्हा कार्यालय, अमरावती</div>` +
+      `<div class="msbsg-report-sub">${fmt === "2" ? "नोंदणी (तालुकानिहाय संख्या)" : fmt === "3" ? "नोंदणी झालेल्या शाळांची यादी" : "एकूण नोंदणी माहिती"}</div>`;
+
+    table.parentNode.insertBefore(sheet, table);
+    sheet.appendChild(toolbar);
+    sheet.appendChild(banner);
+    sheet.appendChild(table);
+  };
+
+  const scan = () => {
+    document.querySelectorAll("table").forEach((tbl) => {
+      const txt = tbl.textContent || "";
+      if (/पथक|तालुका|पावती|इयत्तानिहाय|एकूण/.test(txt)) enhanceTable(tbl);
+    });
+  };
+
+  const obs = new MutationObserver(() => scan());
+  if (document.body) {
+    scan();
+    obs.observe(document.body, { childList: true, subtree: true });
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      scan();
+      obs.observe(document.body, { childList: true, subtree: true });
+    });
+  }
+
+  window.__msbsgDesktopReportTheme = { scan };
+})();
