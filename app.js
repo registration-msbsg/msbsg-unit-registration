@@ -2798,6 +2798,7 @@ function applyRegistrationReportStyle(wb, sheetName) {
   }
 
   ws["!freeze"] = { xSplit: 0, ySplit: 4 };
+  ws["!autofilter"] = { ref: `A4:AI${Math.max(4, range.e.r + 1)}` };
   ws["!margins"] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
   ws["!sheetPr"] = { pageSetUpPr: { fitToPage: true } };
   ws["!pageSetup"] = {
@@ -2806,6 +2807,34 @@ function applyRegistrationReportStyle(wb, sheetName) {
     fitToWidth: 1,
     fitToHeight: 0
   };
+}
+
+// === REGISTRATION_REPORT_DYNAMIC_HEADING_V2 ===
+function buildRegistrationReportSubHeading(fallbackYear = "") {
+  const getVal = (ids) => {
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const val = String(el.value || "").trim();
+      const txt = (el.selectedOptions && el.selectedOptions[0])
+        ? String(el.selectedOptions[0].textContent || "").trim()
+        : "";
+      const chosen = val || txt;
+      if (!chosen) continue;
+      if (/^(all|सर्व|select|निवडा|--)/i.test(chosen)) continue;
+      return chosen;
+    }
+    return "";
+  };
+
+  const yr = getVal(["repYear", "reportYear", "filterYear"]) || String(fallbackYear || "").trim();
+  const taluka = getVal(["repTaluka", "reportTaluka", "filterTaluka"]);
+  const unitType = getVal(["repUnitType", "reportUnitType", "filterUnitType"]);
+
+  const parts = [yr ? `नोंदणी माहिती सन ${yr}` : "नोंदणी माहिती"];
+  if (taluka) parts.push(`तालुका: ${taluka}`);
+  if (unitType) parts.push(`युनिट प्रकार: ${unitType}`);
+  return parts.join("  |  ");
 }
 
 async function exportReportExcel() {
@@ -2846,6 +2875,8 @@ async function exportReportExcel() {
     ...records.map((r, idx) => buildReportRowValues(idx + 1, r))
   ];
 
+  const __repSub = buildRegistrationReportSubHeading(yr);
+  if (Array.isArray(sheetData) && sheetData[1]) sheetData[1] = [__repSub];
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
   ws["!merges"] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 34 } },
