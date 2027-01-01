@@ -737,3 +737,33 @@ fieldset.desktop-group legend {
   .workspace-body { padding: 0; background: #fff; }
   .panel-card { border: none; padding: 0; }
 }
+/* === DESKTOP_REPORT_THEME_V1 (VIEW-ONLY) === */
+.msbsg-report-sheet {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  overflow-x: auto;
+  font-family: "Nirmala UI", "Mangal", Arial, sans-serif;
+}
+.msbsg-report-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+.msbsg-report-print-btn { background: #17365d; color: #ffffff; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.msbsg-report-print-btn:hover { background: #1e40af; }
+.msbsg-report-banner { text-align: center; border-bottom: 2px solid #17365d; padding-bottom: 8px; margin-bottom: 10px; }
+.msbsg-report-org { font-size: 16px; font-weight: 700; color: #0f172a; }
+.msbsg-report-sub { font-size: 13px; font-weight: 600; color: #17365d; margin-top: 2px; }
+.msbsg-report-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; color: #0f172a; }
+.msbsg-report-table th, .msbsg-report-table td { border: 1px solid #0f172a; padding: 5px 6px; text-align: center; vertical-align: middle; white-space: nowrap; }
+.msbsg-report-table thead th { background: #a9d18e; color: #0f172a; font-weight: 700; }
+.msbsg-report-table.is-format-2 thead tr:last-child th { writing-mode: vertical-rl; transform: rotate(180deg); height: 92px; padding: 6px 3px; font-size: 11px; }
+.msbsg-report-table.is-format-3 td:nth-child(3), .msbsg-report-table.is-format-3 td.col-school { text-align: left; white-space: pre-line; min-width: 260px; line-height: 1.35; }
+.msbsg-report-table.is-format-3 td:nth-child(2) { white-space: pre-line; }
+.msbsg-report-table tr.row-total td, .msbsg-report-table tfoot td { background: #e2f0d9; font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; }
+.msbsg-report-table tbody tr:hover:not(.row-total) td { background: #f1f5f9; }
+@page { size: A4 landscape; margin: 8mm; }
+@media print {
+  .msbsg-report-toolbar { display: none !important; }
+  .msbsg-report-sheet { border: none; box-shadow: none; padding: 0; overflow: visible; }
+}
