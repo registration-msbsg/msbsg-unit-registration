@@ -2894,7 +2894,7 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
 }
 
 
-// === DESKTOP_STAT_EXPORT_STYLE_V4 ===
+// === DESKTOP_STAT_EXPORT_STYLE_V5 ===
 function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
   const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
@@ -2920,18 +2920,41 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   (Array.isArray(merges) ? merges : []).forEach(addMerge);
   ws["!merges"] = Array.from(mergeMap.values());
 
+  const range = XLSX.utils.decode_range(ws["!ref"] || `A1:${lastCol}6`);
+  const rowCount = Math.max(range.e.r + 1, 6);
+
   if (isFmt1) {
-    ws["!cols"] = [...Array(22).fill({ wch: 8.5 }), { wch: 11.8 }, { wch: 12.8 }];
-    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 28 }, { hpt: 28 }];
+    ws["!cols"] = [
+      { wch: 8.5 }, { wch: 13 },
+      ...Array(4).fill({ wch: 11.5 }),
+      ...Array(16).fill({ wch: 10.5 }),
+      { wch: 14 }, { wch: 16 }
+    ];
+    ws["!rows"] = [
+      { hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 30 }, { hpt: 30 },
+      ...Array(Math.max(0, rowCount - 5)).fill({ hpt: 34 })
+    ];
   } else if (isFmt2) {
-    ws["!cols"] = [{ wch: 8.5 }, { wch: 12 }, { wch: 10 }, ...Array(45).fill({ wch: 5.2 })];
-    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 32 }, { hpt: 100 }, { hpt: 24 }];
+    ws["!cols"] = [
+      { wch: 8.5 }, { wch: 22 }, { wch: 13 },
+      ...Array(45).fill({ wch: 8.2 })
+    ];
+    const fmt2RowHeight = Math.max(34, 40);
+    ws["!rows"] = [
+      { hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 32 }, { hpt: 100 },
+      ...Array(Math.max(0, rowCount - 5)).fill({ hpt: fmt2RowHeight })
+    ];
   } else {
-    ws["!cols"] = [{ wch: 7.5 }, { wch: 9.5 }, { wch: 48 }, ...Array(8).fill({ wch: 8.5 }), { wch: 12 }];
-    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 38 }];
+    ws["!cols"] = [
+      { wch: 8.5 }, { wch: 12 }, { wch: 48 },
+      ...Array(8).fill({ wch: 10.5 }), { wch: 13 }
+    ];
+    ws["!rows"] = [
+      { hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 38 },
+      ...Array(Math.max(0, rowCount - 4)).fill({ hpt: 73 })
+    ];
   }
 
-  const range = XLSX.utils.decode_range(ws["!ref"] || `A1:${lastCol}6`);
   const border = {
     top: { style: "thin", color: { rgb: "000000" } },
     bottom: { style: "thin", color: { rgb: "000000" } },
@@ -2947,7 +2970,10 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
       const isHeader = isFmt3 ? (r === 3) : (r === 3 || r === 4);
       const isTotal = (isFmt2 && r === 5) || (r === range.e.r && /एकूण|शाळा/.test(String(cell.v || "")));
       const isRotated = isFmt2 && r === 4 && c >= 3;
-      const isLeft = isFmt3 && c === 2 && r >= 4;
+      const isTalukaCol = isFmt2 && c === 1 && r >= 5;
+      const isFmt3SchoolCol = isFmt3 && c === 2 && r >= 4;
+      const isFmt3ReceiptCol = isFmt3 && c === 1 && r >= 4;
+      const isSingleLineValue = !isTitle && !isHeader && !isFmt3SchoolCol && !isFmt3ReceiptCol;
 
       cell.s = {
         font: {
@@ -2960,10 +2986,11 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
           ? { patternType: "solid", fgColor: { rgb: "A9D18E" } }
           : (isTotal ? { patternType: "solid", fgColor: { rgb: "E2F0D9" } } : undefined),
         alignment: {
-          horizontal: isLeft ? "left" : "center",
+          horizontal: isFmt3SchoolCol ? "left" : "center",
           vertical: "center",
-          wrapText: true,
+          wrapText: !isSingleLineValue,
           ...(isRotated ? { textRotation: 90 } : {}),
+          ...(isTalukaCol ? { shrinkToFit: false } : {}),
         },
         border: isTitle ? undefined : border,
       };
@@ -2971,7 +2998,13 @@ function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
   }
 
   ws["!freeze"] = isFmt1 ? { xSplit: 0, ySplit: 5 } : (isFmt2 ? { xSplit: 3, ySplit: 6 } : { xSplit: 0, ySplit: 4 });
-  ws["!pageSetup"] = { orientation: isFmt3 ? "portrait" : "landscape", paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+  ws["!margins"] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
+  ws["!pageSetup"] = {
+    orientation: isFmt1 || isFmt2 ? "landscape" : "portrait",
+    paperSize: 5,
+    fitToWidth: 1,
+    fitToHeight: 0,
+  };
 }
 
 function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
