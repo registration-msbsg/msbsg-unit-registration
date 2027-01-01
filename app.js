@@ -2730,6 +2730,84 @@ async function refreshReportTable() {
     .join("");
 }
 
+// === REGISTRATION_REPORT_EXPORT_STYLE_V1 ===
+function applyRegistrationReportStyle(wb, sheetName) {
+  if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
+  const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
+  if (!ws) return;
+
+  const colCount = 35; // A to AI
+  ws["!merges"] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: colCount - 1 } }
+  ];
+
+  const colWidths = [
+    5.0, 5.0, 6.0, 6.0, 11.0, 5.11, 15.78, 10.22, 8.11, 8.11,
+    28.11, 20.44, 12.44, 32.11, 14.36, 10.22, 6.55,
+    6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0,
+    6.67, 6.67, 9.22
+  ];
+  ws["!cols"] = colWidths.map((wch) => ({ wch }));
+
+  const range = XLSX.utils.decode_range(ws["!ref"] || "A1:AI5");
+  const rowCount = Math.max(range.e.r + 1, 5);
+  ws["!rows"] = [
+    { hpt: 28 },
+    { hpt: 28 },
+    { hpt: 8 },
+    { hpt: 65 },
+    ...Array(Math.max(0, rowCount - 4)).fill({ hpt: 75 })
+  ];
+
+  const border = {
+    top: { style: "thin", color: { rgb: "000000" } },
+    bottom: { style: "thin", color: { rgb: "000000" } },
+    left: { style: "thin", color: { rgb: "000000" } },
+    right: { style: "thin", color: { rgb: "000000" } }
+  };
+
+  for (let r = range.s.r; r <= range.e.r; r++) {
+    for (let c = 0; c < colCount; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = ws[addr];
+      if (!cell) continue;
+      const isTitle = r === 0 || r === 1;
+      const isHeader = r === 3;
+      const isSpacer = r === 2;
+      if (isSpacer) continue;
+
+      cell.s = {
+        font: {
+          name: "Nirmala UI",
+          sz: isTitle ? 18 : (isHeader ? 11 : 12),
+          bold: isTitle || isHeader,
+          color: { rgb: "000000" }
+        },
+        fill: isHeader
+          ? { patternType: "solid", fgColor: { rgb: "A9D18E" } }
+          : undefined,
+        alignment: {
+          horizontal: "center",
+          vertical: "center",
+          wrapText: true
+        },
+        border: isTitle ? undefined : border
+      };
+    }
+  }
+
+  ws["!freeze"] = { xSplit: 0, ySplit: 4 };
+  ws["!margins"] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 };
+  ws["!sheetPr"] = { pageSetUpPr: { fitToPage: true } };
+  ws["!pageSetup"] = {
+    orientation: "landscape",
+    paperSize: 5,
+    fitToWidth: 1,
+    fitToHeight: 0
+  };
+}
+
 async function exportReportExcel() {
   const yr = document.getElementById("repYear").value;
   if (!yr) {
@@ -2776,7 +2854,25 @@ async function exportReportExcel() {
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Registration Report");
-  XLSX.writeFile(wb, `Registration_Report_${yr}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const repFilename = `Registration_Report_${yr}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  applyRegistrationReportStyle(wb, "Registration Report");
+  if (typeof patchXlsxPrintXml === "function") {
+    const raw = XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true });
+    patchXlsxPrintXml(new Uint8Array(raw), "landscape").then((res) => {
+      const patched = res && res.bytes ? res.bytes : raw;
+      const blob = new Blob([patched], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = repFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    });
+    return;
+  }
+  XLSX.writeFile(wb, repFilename);
 }
 
 function printReportTable() {
