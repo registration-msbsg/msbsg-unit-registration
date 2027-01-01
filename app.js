@@ -2893,6 +2893,87 @@ function renderStatPreview(title, headRowsHtml, bodyRowsHtml) {
   document.getElementById("statPreviewCard").classList.remove("hidden");
 }
 
+
+// === DESKTOP_STAT_EXPORT_STYLE_V4 ===
+function applyDesktopStatExportStyle(wb, sheetName, merges = []) {
+  if (!wb || !wb.Sheets || typeof XLSX === "undefined") return;
+  const ws = wb.Sheets[sheetName] || wb.Sheets[wb.SheetNames[0]];
+  if (!ws) return;
+
+  const isFmt1 = sheetName === "Format 1";
+  const isFmt2 = sheetName === "Format 2";
+  const isFmt3 = sheetName === "Format 3";
+  if (!isFmt1 && !isFmt2 && !isFmt3) return;
+
+  const colCount = isFmt1 ? 24 : (isFmt2 ? 48 : 12);
+  const lastCol = XLSX.utils.encode_col(colCount - 1);
+
+  const toRange = (m) => (typeof m === "string" ? XLSX.utils.decode_range(m) : (m && m.s && m.e ? m : null));
+  const mergeMap = new Map();
+  const addMerge = (m) => {
+    const r = toRange(m);
+    if (r) mergeMap.set(`${r.s.r},${r.s.c}:${r.e.r},${r.e.c}`, r);
+  };
+  addMerge({ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } });
+  addMerge({ s: { r: 1, c: 0 }, e: { r: 1, c: colCount - 1 } });
+  (Array.isArray(ws["!merges"]) ? ws["!merges"] : []).forEach(addMerge);
+  (Array.isArray(merges) ? merges : []).forEach(addMerge);
+  ws["!merges"] = Array.from(mergeMap.values());
+
+  if (isFmt1) {
+    ws["!cols"] = [...Array(22).fill({ wch: 8.5 }), { wch: 11.8 }, { wch: 12.8 }];
+    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 28 }, { hpt: 28 }];
+  } else if (isFmt2) {
+    ws["!cols"] = [{ wch: 8.5 }, { wch: 12 }, { wch: 10 }, ...Array(45).fill({ wch: 5.2 })];
+    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 32 }, { hpt: 100 }, { hpt: 24 }];
+  } else {
+    ws["!cols"] = [{ wch: 7.5 }, { wch: 9.5 }, { wch: 48 }, ...Array(8).fill({ wch: 8.5 }), { wch: 12 }];
+    ws["!rows"] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 8 }, { hpt: 38 }];
+  }
+
+  const range = XLSX.utils.decode_range(ws["!ref"] || `A1:${lastCol}6`);
+  const border = {
+    top: { style: "thin", color: { rgb: "000000" } },
+    bottom: { style: "thin", color: { rgb: "000000" } },
+    left: { style: "thin", color: { rgb: "000000" } },
+    right: { style: "thin", color: { rgb: "000000" } },
+  };
+
+  for (let r = range.s.r; r <= range.e.r; r++) {
+    for (let c = 0; c < colCount; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (!cell) continue;
+      const isTitle = r === 0 || r === 1;
+      const isHeader = isFmt3 ? (r === 3) : (r === 3 || r === 4);
+      const isTotal = (isFmt2 && r === 5) || (r === range.e.r && /एकूण|शाळा/.test(String(cell.v || "")));
+      const isRotated = isFmt2 && r === 4 && c >= 3;
+      const isLeft = isFmt3 && c === 2 && r >= 4;
+
+      cell.s = {
+        font: {
+          name: "Nirmala UI",
+          sz: r === 0 ? 16 : (r === 1 ? 12 : (isFmt3 ? 12 : 11)),
+          bold: isTitle || isHeader || isTotal || ((isFmt1 || isFmt2) && c === 1 && r >= 5),
+          color: { rgb: "000000" },
+        },
+        fill: isHeader
+          ? { patternType: "solid", fgColor: { rgb: "A9D18E" } }
+          : (isTotal ? { patternType: "solid", fgColor: { rgb: "E2F0D9" } } : undefined),
+        alignment: {
+          horizontal: isLeft ? "left" : "center",
+          vertical: "center",
+          wrapText: true,
+          ...(isRotated ? { textRotation: 90 } : {}),
+        },
+        border: isTitle ? undefined : border,
+      };
+    }
+  }
+
+  ws["!freeze"] = isFmt1 ? { xSplit: 0, ySplit: 5 } : (isFmt2 ? { xSplit: 3, ySplit: 6 } : { xSplit: 0, ySplit: 4 });
+  ws["!pageSetup"] = { orientation: isFmt3 ? "portrait" : "landscape", paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+}
+
 function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
   if (typeof XLSX === "undefined") {
     alert("Excel लायब्ररी लोड झालेली नाही. कृपया इंटरनेट कनेक्शन तपासा.");
@@ -2900,6 +2981,7 @@ function downloadStatWorkbook(wb, sheetName, filename, merges = []) {
   }
   const ws = wb.Sheets[sheetName];
   if (merges.length) ws["!merges"] = merges;
+  applyDesktopStatExportStyle(wb, sheetName, merges);
   XLSX.writeFile(wb, filename);
 }
 
